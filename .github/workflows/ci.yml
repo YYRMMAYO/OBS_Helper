@@ -482,8 +482,15 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+      # runner 自带 Android SDK，但通常没有 platform 36 / build-tools 36.0.0；
+      # 用 sdkmanager 按需补装（比 setup-android 动作更可控，失败信息也更直白）。
+      - name: 准备 Android SDK 36
+        run: |
+          set -euo pipefail
+          SDKMANAGER=$(find "$ANDROID_HOME" -name sdkmanager -type f | sort | tail -1)
+          echo "sdkmanager=$SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+          "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0" > /dev/null
 
       - name: 缓存 Gradle
         uses: actions/cache@v4

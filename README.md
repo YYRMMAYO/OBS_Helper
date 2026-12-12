@@ -1,12 +1,14 @@
-﻿<div align="center">
+<div align="center">
 
 <img src="assets/banner.svg" alt="OBS Helper — 面向直播新手的 OBS 排障工具" width="100%"/>
 
 **OBS帮助助手 · OBS Helper** —— 面向直播新手的 OBS 排障 / 录制 / 推流助手（Windows 原生 WPF）
 
-**当前版本：V3.9.0**（正式版） · 手机联动 P0 修复与 UI 洁净：停止媒体服务不再残留、四种摄像头布局真正生效、状态推送不再被僵死客户端拖停、更新失败可回滚、功能中心只展示已交付能力
+**当前版本：V3.9.1**（正式版） · **Android App 首次随版发布**：扫码配对、手机当 Wi-Fi 摄像头（**固定 16:9**）、遥控 / 监看 / 提词 / 设备 / 诊断 / 开播前检查；同时修掉联调中发现的三个真故障
 
-**本版主线**：修复「关掉手机摄像头再开就没画面」「选全屏只占左上 1/4」「一个手机卡住全部手机不动」「更新中断留下半新半旧目录」等 P0 问题；移除功能中心里的「规划中 / 实验性 / 本地」与内部开发指引；同一手机重复扫码不再占设备名额，令牌支持续期，快传增加 500MB 配额与 7 天清理。详见 [`NOBS/RELEASE_NOTES_v3.9.0.md`](NOBS/RELEASE_NOTES_v3.9.0.md)。
+> **下载手机 App**：[`OBS_Helper_Mobile_3.9.1.apk`](https://github.com/YYRMMAYO/OBS_Helper/releases/latest)（arm64-v8a，20.2 MB，Android 8.0+；同目录 `SHA256SUMS.txt` 可校验）。手机浏览器下载后允许「安装未知来源应用」即可覆盖安装。
+
+**本版主线**：Android App（Kotlin + Compose + CameraX + RootEncoder）首次发布，支持扫码配对、手机摄像头 SRT 推流到 OBS「手机机位」、遥控录制/推流/场景、JPEG 监看、提词器、设备与诊断；PC 端补齐协议 v1 的预览与短码配对接口，并修掉 **mediamtx 配置缺换行导致推流一直超时**、**旧二维码端口指向网页服务**、**错误码缺文案** 三个真实故障。详见 [`NOBS/RELEASE_NOTES_v3.9.1.md`](NOBS/RELEASE_NOTES_v3.9.1.md)。
 
 [![CI](https://github.com/YYRMMAYO/OBS_Helper/actions/workflows/ci.yml/badge.svg)](https://github.com/YYRMMAYO/OBS_Helper/actions/workflows/ci.yml)
 [![平台](https://img.shields.io/badge/Platform-Windows_7_SP1%2B_%2F_10_%2F_11-0078D6.svg)]()
@@ -384,7 +386,7 @@ XAML 一律用 `DynamicResource`（主题键直接用、文案键写作 `Loc.<�
 
 ## 质量基线与已知边界
 
-- **1919 项单元测试全部通过**（V3.9.0：双目标构建 + Headless 自检 + 静态检查）；测试工程直接链接纯逻辑源文件，不引用整个 WPF 工程；
+- **1927 项单元测试全部通过**（V3.9.1；Android App 另有 55 项 JVM 单测：双目标构建 + Headless 自检 + 静态检查）；测试工程直接链接纯逻辑源文件，不引用整个 WPF 工程；
 - **Headless 自检 37 项全部 PASS**（覆盖 29 条路由用例 + 8 项非路由检查：新手引导覆盖层（含逐步跳转校验）、迷你小窗、文案资源解析、语言切换往返、逐页语言重放、内容回退提示条、D7 连接态护栏、双构建协议分支），**主构建与 Win7 兼容构建各跑一次**；
 - CI 接入 XAML 资源引用、中英文案键对等、无障碍静态检查、Headless 自检与增量包端到端升级（全文件 SHA-256 比对）等门禁；[`NOBS/docs/reviews/`](NOBS/docs/reviews/) 下保留分视角审校记录，并如实标注哪些结论有机器证据、哪些只是人工核对；
 - **已知边界**：① Windows 7 真机未验证（只做到目标框架可编译 + 安装包 MinVersion 正确下发），旧协议（obs-websocket 4.x）也未对真实 OBS 27 验证；② 英译未经母语者校订、未逐条核对英文版 OBS 菜单路径；③ 一键部署的两条通道按协议 / 键名实现并有单测，但未对真实 OBS 跑过端到端落地；④ 无障碍只做到代码级适配 + 静态检查，未经 NVDA / Narrator 实测（详见 [`ACCESSIBILITY.md`](ACCESSIBILITY.md)）；⑤ 发布产物未做代码签名，SmartScreen 可能提示未知发布者；⑥ .NET 6 已停止安全更新，兼容构建是「必须跑 Win7」时的退路，新机器请用主构建；⑦ OBS 33 适配依据官方 33.0.1 安装包的文件布局与单测，未在装有 OBS 33 的机器上逐项点击插件安装 / 卸载 / 迁移全流程。

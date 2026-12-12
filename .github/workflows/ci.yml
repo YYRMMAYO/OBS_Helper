@@ -455,6 +455,12 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
+          name: OBS_Helper_Windows
+          path: NOBS/PAKE/windows/*
+          if-no-files-found: warn
+
+  # ---------------- tag（V* / X*）推送：算资产 SHA-256 并创建/更新 Release ----------------
+  # 为什么独立成 job：发版只在打标签时发生，并且需要 contents: write（构建 job 不需要这么高权限）。
   # ---------------- Android：手机 App（NOBS/OBS_Helper.Mobile）单测 + APK ----------------
   # 为什么单独成 job：Android 是独立 Gradle 构建，与 WPF 无关；每次 push 都能确认
   # 「协议代码能编、单测能过、包能签」。签名密钥走仓库 secret；没配 secret 时只出
@@ -509,7 +515,7 @@ jobs:
           ./gradlew --no-daemon --console=plain assembleRelease
 
       - name: 构建 Debug APK（未配置签名密钥时）
-        if: ${{ env.APK_KEYSTORE_BASE64 == '' }}
+        if: ${{ env.APK_KEYSTORE_BASE64 == '' && !startsWith(github.ref, 'refs/tags/') }}
         run: ./gradlew --no-daemon --console=plain assembleDebug
 
       - name: 校验 + 生成 SHA256SUMS
@@ -540,12 +546,7 @@ jobs:
             NOBS/OBS_Helper.Mobile/app/build/outputs/apk/**/SHA256SUMS.txt
           if-no-files-found: warn
 
-          name: OBS_Helper_Windows
-          path: NOBS/PAKE/windows/*
-          if-no-files-found: warn
 
-  # ---------------- tag（V* / X*）推送：算资产 SHA-256 并创建/更新 Release ----------------
-  # 为什么独立成 job：发版只在打标签时发生，并且需要 contents: write（构建 job 不需要这么高权限）。
   release:
     name: '打标签自动发版 (tag V* / X*)'
     needs: [windows, android]

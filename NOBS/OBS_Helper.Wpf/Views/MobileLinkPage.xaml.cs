@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
@@ -124,6 +124,7 @@ public partial class MobileLinkPage : UserControl, INavigationAware
     {
         RefreshServerState();
         RefreshDeviceArea();
+        RefreshAccessCenter();
         RefreshCamera();
         RefreshMulticam();
         RefreshUploads();
@@ -147,6 +148,7 @@ public partial class MobileLinkPage : UserControl, INavigationAware
     {
         RefreshServerState();
         RefreshDeviceList();
+        RefreshAccessCenter();
     }
 
     private void RefreshDeviceList()
@@ -227,6 +229,107 @@ public partial class MobileLinkPage : UserControl, INavigationAware
         AppServices.MobileSessions.RevokeAll();
         foreach (var device in AppServices.MobileLink.Devices) AppServices.MobileLink.RevokeDevice(device.DeviceId);
         RefreshDeviceList();
+    }
+
+    private void RefreshAccessCenter()
+    {
+        var link = AppServices.MobileLink;
+        var devices = link.Devices;
+        var media = AppServices.MediaServer;
+        AccessStatusText.Text = Strings.T("mobile.access.status",
+            AppServices.Obs.IsConnected ? Strings.T("feature.status.connected") : Strings.T("feature.status.disconnected"),
+            devices.Count,
+            media.IsRunning ? Strings.T("feature.status.running") : Strings.T("feature.status.stopped"));
+
+        OnlineDevicesList.Children.Clear();
+        if (devices.Count == 0)
+        {
+            OnlineDevicesList.Children.Add(new TextBlock
+            {
+                Text = Strings.T("mobile.access.onlineEmpty"),
+                Style = (Style)FindResource("MutedText"),
+            });
+            return;
+        }
+        foreach (var device in devices)
+        {
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 3, 0, 3) };
+            row.Children.Add(new TextBlock
+            {
+                Text = device.Name + " · " + MobileRoles.Name(device.ParsedRole),
+                Style = (Style)FindResource("BodyText"),
+                VerticalAlignment = VerticalAlignment.Center,
+            });
+            var revoke = new Button
+            {
+                Content = Strings.T("mobile.devices.revoke"),
+                Style = (Style)FindResource("GhostButton"),
+                Margin = new Thickness(8, 0, 0, 0),
+                Tag = device.DeviceId,
+            };
+            revoke.Click += (_, _) =>
+            {
+                AppServices.MobileLink.RevokeDevice(device.DeviceId);
+                RefreshAccessCenter();
+                RefreshDeviceList();
+            };
+            row.Children.Add(revoke);
+            OnlineDevicesList.Children.Add(row);
+        }
+    }
+
+    private void OnConnectPhoneClick(object sender, RoutedEventArgs e)
+    {
+        var started = AppServices.MobileApp.Start();
+        if (!started.Ok)
+        {
+            AppServices.Toast.Show(FeatureErrors.Describe(started.Code));
+            OnPairClick(sender, e);
+            return;
+        }
+
+        var (ok, code, session, secret, url) = AppServices.MobileLink.BeginPairing();
+        if (!ok || session is null)
+        {
+            AppServices.Toast.Show(Strings.T("mobile.pair.failed", FeatureErrors.Describe(code)));
+            RefreshServerState();
+            return;
+        }
+
+        _pairing = session;
+        _pairingExpiry = session.ExpiresUtc;
+        PairCodeText.Text = Strings.T("mobile.pair.shortCode") + " · " + session.ShortCode;
+        PairUrlText.Text = url;
+        PairExpiryText.Text = "";
+        RenderQr();
+        StartTick();
+
+        var host = AppServices.MobileApp.Address?.ToString() ?? "";
+        var fingerprint = AppServices.MobileApp.SpkiFingerprint;
+        if (host.Length > 0 && fingerprint.Length > 0)
+        {
+            try
+            {
+                var (payload, isApp) = MobileTlsCore.BuildPairQrPayload(
+                    host, AppServices.MobileApp.Port, session.PairId, secret, fingerprint);
+                AppPairQrImage.Source = ToBitmap(QrCodeCore.Encode(payload));
+                AppPairHint.Text = Strings.T("mobile.access.qrHint")
+                    + (isApp ? "" : " · " + Strings.T("mobile.camera.qrFallback"));
+            }
+            catch (Exception)
+            {
+                AppPairQrImage.Source = null;
+                AppPairHint.Text = Strings.T("mobile.camera.qrFallback");
+            }
+        }
+        RefreshAccessCenter();
+        RefreshServerState();
+    }
+
+    private void OnWebRemoteClick(object sender, RoutedEventArgs e)
+    {
+        if (_pairing is null) OnPairClick(sender, e);
+        ApplyTab("remote");
     }
 
     // ------------------------------------------------------------ 配对
@@ -697,6 +800,17 @@ public partial class MobileLinkPage : UserControl, INavigationAware
         if (!ok) AppServices.Toast.Show(Strings.T("mobile.camera.failed", FeatureErrors.Describe(code)));
         RefreshCamera();
         RefreshMulticam();
+    }
+
+    private async void OnRestartCameraClick(object sender, RoutedEventArgs e)
+    {
+        var session = AppServices.MediaServer.Session;
+        if (session is null) return;
+        var restarted = await AppServices.MediaServer.RestartAsync(session.CameraId);
+        if (!restarted.Ok) AppServices.Toast.Show(FeatureErrors.Describe(restarted.Code));
+        RefreshCamera();
+        RefreshMulticam();
+        RefreshAccessCenter();
     }
 
     private async void OnStopCameraClick(object sender, RoutedEventArgs e)

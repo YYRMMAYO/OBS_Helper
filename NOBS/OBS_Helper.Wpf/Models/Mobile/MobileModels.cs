@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace OBS_Helper.Wpf.Models.Mobile;
@@ -51,6 +51,9 @@ public sealed class MobileDevice
     public string Name { get; set; } = "";
     public string Role { get; set; } = "operator";
     public string TokenHash { get; set; } = "";
+    /// <summary>V3.9.0：refresh token 只存哈希，30 天轮换。</summary>
+    public string RefreshTokenHash { get; set; } = "";
+    public DateTimeOffset RefreshExpiresUtc { get; set; }
     public DateTimeOffset CreatedUtc { get; set; }
     public DateTimeOffset LastSeenUtc { get; set; }
     public DateTimeOffset ExpiresUtc { get; set; }

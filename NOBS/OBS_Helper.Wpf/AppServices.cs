@@ -199,6 +199,12 @@ public static class AppServices
         new MobileSnapshotService(Obs, Teleprompter, SystemMonitor, TimerClock));
     private static readonly Lazy<MobilePreviewService> _mobilePreview = new(() => new MobilePreviewService(Obs));
     private static readonly Lazy<MobileUploadService> _mobileUploads = new(() => new MobileUploadService());
+    // V3.9.0 App Gateway：HTTPS/WSS 控制面（固定端口 17654），与旧网页 HTTP 服务并存。
+    private static readonly Lazy<MobileCertificateStore> _mobileCertificates = new(() => new MobileCertificateStore());
+    private static readonly Lazy<MobileAppProtocol> _mobileAppProtocol = new(() =>
+        new MobileAppProtocol(MobileLink, MobileSessions, MobileSnapshots, MobileRouter, MediaServer, Obs));
+    private static readonly Lazy<MobileAppGateway> _mobileAppGateway = new(() =>
+        new MobileAppGateway(_mobileCertificates.Value, _mobileAppProtocol.Value));
     // 声明顺序放在 _mobileRouter 之前：静态字段初始化按文本顺序执行，
     // 而 _mobileRouter 的回调会读取 _mobileLink；提前声明可避免可空流分析把该字段判成「尚未初始化」。
     private static readonly Lazy<MobileLinkServer> _mobileLink = new(() =>
@@ -408,6 +414,12 @@ public static class AppServices
     public static MobileSnapshotService MobileSnapshots => _mobileSnapshots.Value;
     public static MobilePreviewService MobilePreview => _mobilePreview.Value;
     public static MobileUploadService MobileUploads => _mobileUploads.Value;
+    /// <summary>App Gateway 的 TLS 证书（ECDSA P-256，DPAPI 保护私钥口令）。</summary>
+    public static MobileCertificateStore MobileCertificates => _mobileCertificates.Value;
+    /// <summary>App 协议 v1 的 HTTP/WS 处理器。</summary>
+    public static MobileAppProtocol MobileAppProtocol => _mobileAppProtocol.Value;
+    /// <summary>App Gateway（HTTPS/WSS 固定端口，默认不启动）。</summary>
+    public static MobileAppGateway MobileApp => _mobileAppGateway.Value;
     public static MobileCommandRouter MobileRouter => _mobileRouter.Value;
     /// <summary>手机联动服务端（默认不启动，用户点「生成配对码」才开端口）。</summary>
     public static MobileLinkServer MobileLink => _mobileLink.Value;
@@ -598,6 +610,7 @@ public static class AppServices
         try { if (_wallpapers.IsValueCreated) Wallpapers.Dispose(); } catch (Exception ex) { FileLogger.Warn("Shutdown", $"Wallpapers.Dispose 失败: {ex.Message}"); }
         try { if (_teleprompter.IsValueCreated) Teleprompter.Dispose(); } catch (Exception ex) { FileLogger.Warn("Shutdown", $"Teleprompter.Dispose 失败: {ex.Message}"); }
         // V3.4.0：先停手机联动，再停媒体服务器与 sidecar（顺序见 PLAN §5.2）
+        try { if (_mobileAppGateway.IsValueCreated) MobileApp.Dispose(); } catch (Exception ex) { FileLogger.Warn("Shutdown", $"MobileApp.Dispose 失败: {ex.Message}"); }
         try { if (_mobileLink.IsValueCreated) MobileLink.Dispose(); } catch (Exception ex) { FileLogger.Warn("Shutdown", $"MobileLink.Dispose 失败: {ex.Message}"); }
         try { if (_panic.IsValueCreated) Panic.Dispose(); } catch (Exception ex) { FileLogger.Warn("Shutdown", $"Panic.Dispose 失败: {ex.Message}"); }
         try { if (_midi.IsValueCreated) Midi.Dispose(); } catch (Exception ex) { FileLogger.Warn("Shutdown", $"Midi.Dispose 失败: {ex.Message}"); }

@@ -164,6 +164,22 @@ public class MobileCoreTests
     }
 
     [Fact]
+    public void RefreshTokenRotatesAndRevokeRejectsFurtherRefresh()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "obshelper-test-" + Guid.NewGuid().ToString("N"), "devices.json");
+        var store = new MobileSessionStore(path, () => Now);
+        var first = store.RegisterWithRefresh("phone", MobileRole.Operator, "device-1")!.Value;
+        var second = store.RefreshWithRefreshToken(first.RefreshToken, "device-1");
+        Assert.NotNull(second);
+        Assert.NotEqual(first.RefreshToken, second!.Value.RefreshToken);
+        Assert.Null(store.RefreshWithRefreshToken(first.RefreshToken, "device-1"));
+        Assert.NotNull(store.RefreshWithRefreshToken(second.Value.RefreshToken, "device-1"));
+        Assert.True(store.Revoke("device-1"));
+        Assert.Null(store.RefreshWithRefreshToken(second.Value.RefreshToken, "device-1"));
+        try { Directory.Delete(Path.GetDirectoryName(path)!, true); } catch { }
+    }
+
+    [Fact]
     public void RefreshRotatesTheTokenAndKeepsTheDevice()
     {
         var path = Path.Combine(Path.GetTempPath(), "obshelper-test-" + Guid.NewGuid().ToString("N"), "devices.json");
@@ -501,5 +517,53 @@ public class MobileCoreTests
         Assert.Equal(656, bounds.X);
         Assert.Equal(0, bounds.Y);
         Assert.Equal((0, 0, 0, 0), PhoneCameraCore.ComputeBounds(0, 1080, 1280, 720, PhoneCameraLayout.Fullscreen));
+    }
+
+    [Fact]
+    public void AppPairUriRoundTripsHostPortSecretAndFingerprint()
+    {
+        var uri = MobileTlsCore.BuildAppPairUri("192.168.1.9", 17654, "pair1", "secret-value", "abcdEF12");
+        Assert.StartsWith("obshelper://pair?", uri);
+        Assert.True(MobileTlsCore.TryParseAppPairUri(uri, out var host, out var port,
+            out var pairId, out var secret, out var fingerprint));
+        Assert.Equal("192.168.1.9", host);
+        Assert.Equal(17654, port);
+        Assert.Equal("pair1", pairId);
+        Assert.Equal("secret-value", secret);
+        Assert.Equal("abcdEF12", fingerprint);
+    }
+
+    [Fact]
+    public void AppPairQrFallsBackToLegacyUrlWhenPayloadIsTooLong()
+    {
+        var secret = new string('a', 300);
+        var (payload, isApp) = MobileTlsCore.BuildPairQrPayload("192.168.1.9", 17654, "pair1", secret, "abcdEF12");
+        Assert.False(isApp);
+        Assert.Contains("/m/pair1#", payload);
+    }
+
+    [Fact]
+    public void SpkiFingerprintIsEightBytesBase64Url()
+    {
+        var fingerprint = MobileTlsCore.SpkiFingerprint(new byte[] { 1, 2, 3, 4, 5 });
+        Assert.Equal(11, fingerprint.Length);
+        Assert.DoesNotContain("=", fingerprint);
+        Assert.DoesNotContain("+", fingerprint);
+        Assert.DoesNotContain("/", fingerprint);
+    }
+
+    [Fact]
+    public void LegacyPairUrlCanBeUpgradedToAppUri()
+    {
+        var legacy = PairingCore.BuildPairUrl("http://192.168.1.9:8080", "pair1", "secret-value");
+        var upgraded = MobileTlsCore.UpgradeLegacyUrl(legacy, "abcdEF12");
+        Assert.NotNull(upgraded);
+        Assert.True(MobileTlsCore.TryParseAppPairUri(upgraded, out var host, out var port,
+            out var pairId, out var secret, out var fingerprint));
+        Assert.Equal("192.168.1.9", host);
+        Assert.Equal(8080, port);
+        Assert.Equal("pair1", pairId);
+        Assert.Equal("secret-value", secret);
+        Assert.Equal("abcdEF12", fingerprint);
     }
 }

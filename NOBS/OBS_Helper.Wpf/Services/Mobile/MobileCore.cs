@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Text.Json;
 using OBS_Helper.Wpf.Localization;
 using System.Text.Json.Serialization;
@@ -428,10 +428,19 @@ public sealed class MobileSessionStore
     /// <remarks>V3.9.0（M7）：同一 deviceId 重复扫码时更新原记录与 token，不再占新名额。</remarks>
     public (MobileDevice Device, string Token)? Register(string name, MobileRole role, string? deviceId = null)
     {
+        var registered = RegisterWithRefresh(name, role, deviceId);
+        return registered is null ? null : (registered.Value.Device, registered.Value.Token);
+    }
+
+    /// <summary>登记设备并同时返回 30 天 refresh token；明文只返回一次。</summary>
+    public (MobileDevice Device, string Token, string RefreshToken)? RegisterWithRefresh(
+        string name, MobileRole role, string? deviceId = null)
+    {
         lock (_gate)
         {
             CleanupExpired();
             var token = LanPolicy.NewToken(32);
+            var refresh = LanPolicy.NewToken(32);
             var now = _clock();
             var id = string.IsNullOrWhiteSpace(deviceId) ? LanPolicy.NewToken(16) : deviceId!.Trim();
             var existing = _devices.FirstOrDefault(d => !d.Revoked
@@ -441,10 +450,12 @@ public sealed class MobileSessionStore
                 existing.Name = LanPolicy.SanitizeDeviceName(name);
                 existing.Role = MobileRoles.Name(role);
                 existing.TokenHash = LanPolicy.HashToken(token);
+                existing.RefreshTokenHash = LanPolicy.HashToken(refresh);
                 existing.LastSeenUtc = now;
-                existing.ExpiresUtc = now.AddHours(LanPolicy.SessionHours);
+                existing.ExpiresUtc = now.AddMinutes(15);
+                existing.RefreshExpiresUtc = now.AddDays(30);
                 Save();
-                return (existing, token);
+                return (existing, token, refresh);
             }
 
             if (_devices.Count(d => !d.Revoked) >= LanPolicy.MaxDevices) return null;
@@ -454,13 +465,15 @@ public sealed class MobileSessionStore
                 Name = LanPolicy.SanitizeDeviceName(name),
                 Role = MobileRoles.Name(role),
                 TokenHash = LanPolicy.HashToken(token),
+                RefreshTokenHash = LanPolicy.HashToken(refresh),
                 CreatedUtc = now,
                 LastSeenUtc = now,
-                ExpiresUtc = now.AddHours(LanPolicy.SessionHours),
+                ExpiresUtc = now.AddMinutes(15),
+                RefreshExpiresUtc = now.AddDays(30),
             };
             _devices.Add(device);
             Save();
-            return (device, token);
+            return (device, token, refresh);
         }
     }
 
@@ -502,6 +515,32 @@ public sealed class MobileSessionStore
         }
     }
 
+    /// <summary>V3.9.0：用 refresh token 轮换 access/refresh；旧 refresh 立即失效。</summary>
+    public (MobileDevice Device, string Token, string RefreshToken)? RefreshWithRefreshToken(
+        string? refreshToken, string? deviceId = null)
+    {
+        if (string.IsNullOrWhiteSpace(refreshToken)) return null;
+        lock (_gate)
+        {
+            var hash = LanPolicy.HashToken(refreshToken);
+            var now = _clock();
+            var device = _devices.FirstOrDefault(d => !d.Revoked
+                && LanPolicy.FixedTimeEquals(d.RefreshTokenHash, hash)
+                && (string.IsNullOrWhiteSpace(deviceId) || string.Equals(d.DeviceId, deviceId, StringComparison.Ordinal)));
+            if (device is null) return null;
+            if (device.RefreshExpiresUtc <= now) return null;
+            var nextAccess = LanPolicy.NewToken(32);
+            var nextRefresh = LanPolicy.NewToken(32);
+            device.TokenHash = LanPolicy.HashToken(nextAccess);
+            device.RefreshTokenHash = LanPolicy.HashToken(nextRefresh);
+            device.LastSeenUtc = now;
+            device.ExpiresUtc = now.AddMinutes(15);
+            device.RefreshExpiresUtc = now.AddDays(30);
+            Save();
+            return (device, nextAccess, nextRefresh);
+        }
+    }
+
     public bool Revoke(string deviceId)    {
         lock (_gate)
         {
@@ -509,6 +548,7 @@ public sealed class MobileSessionStore
             if (device is null) return false;
             device.Revoked = true;
             device.TokenHash = "";
+            device.RefreshTokenHash = "";
             Save();
             return true;
         }
@@ -518,7 +558,20 @@ public sealed class MobileSessionStore
     {
         lock (_gate)
         {
-            foreach (var device in _devices) { device.Revoked = true; device.TokenHash = ""; }
+            foreach (var device in _devices) { device.Revoked = true; device.TokenHash = ""; device.RefreshTokenHash = ""; }
+            Save();
+            return true;
+        }
+    }
+
+    /// <summary>V3.9.0：设备重命名（不改变 token/角色）。</summary>
+    public bool Rename(string deviceId, string? name)
+    {
+        lock (_gate)
+        {
+            var device = _devices.FirstOrDefault(d => d.DeviceId == deviceId && !d.Revoked);
+            if (device is null) return false;
+            device.Name = LanPolicy.SanitizeDeviceName(name ?? "");
             Save();
             return true;
         }
@@ -549,7 +602,7 @@ public sealed class MobileSessionStore
     private void CleanupExpired()
     {
         var now = _clock();
-        _devices.RemoveAll(d => d.Revoked || d.ExpiresUtc <= now);
+        _devices.RemoveAll(d => d.Revoked || (d.ExpiresUtc <= now && d.RefreshExpiresUtc <= now));
     }
 
     /// <summary>测试/排障用：当前存储路径。</summary>
@@ -579,6 +632,9 @@ public static class FeatureErrors
     public const string MobUploadTooLarge = "MOB_UPLOAD_TOO_LARGE";
     public const string MobUploadBadType = "MOB_UPLOAD_BAD_TYPE";
     public const string MobDeviceLimit = "MOB_DEVICE_LIMIT";
+    public const string MobGatewayPortInUse = "MOB_GATEWAY_PORT_IN_USE";
+    public const string MobTlsFailed = "MOB_TLS_FAILED";
+    public const string MobProtocolTooOld = "MOB_PROTOCOL_TOO_OLD";
 
     // CAM_*
     public const string CamSidecarMissing = "CAM_SIDECAR_MISSING";

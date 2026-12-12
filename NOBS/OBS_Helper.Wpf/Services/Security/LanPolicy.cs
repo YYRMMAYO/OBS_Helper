@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.NetworkInformation;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -107,6 +108,30 @@ public static class LanPolicy
             }
         }
         return best;
+    }
+
+    /// <summary>枚举本机可用的单播地址（只读，不触发网络请求）。</summary>
+    public static IEnumerable<IPAddress> LocalAddresses()
+    {
+        var list = new List<IPAddress>();
+        try
+        {
+            foreach (var ni in NetworkInterface.GetAllNetworkInterfaces())
+            {
+                if (ni.OperationalStatus != OperationalStatus.Up) continue;
+                if (ni.NetworkInterfaceType == NetworkInterfaceType.Loopback) continue;
+                foreach (var info in ni.GetIPProperties().UnicastAddresses)
+                {
+                    if (info.Address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork)
+                        list.Add(info.Address);
+                }
+            }
+        }
+        catch (Exception)
+        {
+            // 枚举失败时返回空列表，由调用方报 MOB_NO_LAN
+        }
+        return list;
     }
 
     /// <summary>生成 URL 安全（Base64Url、无填充）的随机 token。</summary>

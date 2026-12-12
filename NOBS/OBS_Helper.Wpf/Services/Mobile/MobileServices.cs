@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.IO;
 using System.Net;
 using System.Net.Http;
@@ -823,6 +823,21 @@ public sealed class MediaServerManager : IDisposable
         // 会话已从活动表移除：鉴权服务立即拒绝该 path 的新连接；已建立的连接尽量踢掉。
         await KickConnectionsAsync(session.StreamKey).ConfigureAwait(false);
         if (Sessions.Count == 0) StopAll();
+    }
+
+    /// <summary>V3.9.0（M6）：按当前参数重启一路摄像头（媒体服务异常后的一键恢复）。</summary>
+    public async Task<(bool Ok, string Code, PhoneCameraSession? Session)> RestartAsync(
+        string cameraId, CancellationToken ct = default)
+    {
+        PhoneCameraSession? session;
+        lock (_gate) _sessions.TryGetValue(cameraId, out session);
+        if (session is null) return (false, FeatureErrors.MultiSourceFailed, null);
+        var quality = session.Quality;
+        var layout = session.Layout;
+        var withAudio = session.WithAudio;
+        var lan = session.LanAddress;
+        await StopCameraAsync(cameraId).ConfigureAwait(false);
+        return await StartAsync(lan, quality, layout, withAudio, cameraId, ct).ConfigureAwait(false);
     }
 
     public async Task<(bool Ok, string Code)> SetLayoutAsync(string cameraId, PhoneCameraLayout layout)

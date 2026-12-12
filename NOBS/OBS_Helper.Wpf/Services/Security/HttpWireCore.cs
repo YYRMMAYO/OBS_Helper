@@ -1,3 +1,4 @@
+﻿using System.IO;
 using System.Text;
 
 namespace OBS_Helper.Wpf.Services.Security;
@@ -192,6 +193,55 @@ public static class HttpWireCore
 
     /// <summary>简单 JSON 响应体。</summary>
     public static byte[] Json(string json) => Encoding.UTF8.GetBytes(json);
+
+    /// <summary>
+    /// 从流里读取一个 HTTP/1.1 请求（头 + Content-Length 正文）。
+    /// 只读一个请求，连接随后关闭；供 HTTP 与 HTTPS 共用。
+    /// </summary>
+    public static async Task<(HttpRequest? Request, string? Error)> ReadRequestAsync(
+        Stream stream, CancellationToken ct)
+    {
+        var buffer = new MemoryStream();
+        var chunk = new byte[4096];
+        var headEnd = -1;
+        while (headEnd < 0)
+        {
+            var read = await stream.ReadAsync(chunk.AsMemory(0, chunk.Length), ct).ConfigureAwait(false);
+            if (read <= 0) return (null, "empty");
+            buffer.Write(chunk, 0, read);
+            if (buffer.Length > MaxHeadBytes) return (null, "head too large");
+            headEnd = FindHeadEnd(buffer.GetBuffer().AsSpan(0, (int)buffer.Length));
+        }
+
+        var all = buffer.GetBuffer().AsSpan(0, (int)buffer.Length);
+        var head = Encoding.UTF8.GetString(all[..headEnd]);
+        var rest = all[(headEnd + 4)..].ToArray();
+
+        HttpRequest parsed;
+        try { parsed = ParseHead(head, rest); }
+        catch (HttpFormatException ex) { return (null, ex.Message); }
+
+        var length = 0;
+        if (parsed.Headers.TryGetValue("Content-Length", out var raw) &&
+            (!int.TryParse(raw, out length) || length < 0))
+            return (null, "bad content-length");
+        if (length > MaxBodyBytes) return (null, "body too large");
+
+        var body = new MemoryStream();
+        body.Write(rest);
+        while (body.Length < length)
+        {
+            var want = Math.Min(chunk.Length, length - (int)body.Length);
+            var read = await stream.ReadAsync(chunk.AsMemory(0, want), ct).ConfigureAwait(false);
+            if (read <= 0) return (null, "short body");
+            body.Write(chunk, 0, read);
+        }
+        if (body.Length > length) body.SetLength(length);
+
+        try { parsed = ParseHead(head, body.ToArray()); }
+        catch (HttpFormatException ex) { return (null, ex.Message); }
+        return (parsed, null);
+    }
 
     /// <summary>
     /// 解析 multipart/form-data。返回 false 表示 Content-Type 不含 boundary 或结构不完整。

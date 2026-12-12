@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
@@ -156,6 +156,21 @@ public sealed class MobileLinkServer : IDisposable
         var url = PairingCore.BuildPairUrl(BaseUrl, session.PairId, secret);
         StateChanged?.Invoke();
         return (true, "", session, secret, url);
+    }
+
+    /// <summary>V3.9.0：App 协议 v1 复用同一批一次性配对会话。</summary>
+    public bool TryConsumePairing(string? pairId, string? secret)
+    {
+        if (string.IsNullOrWhiteSpace(pairId) || string.IsNullOrWhiteSpace(secret)) return false;
+        lock (_gate)
+        {
+            var session = _pairings.FirstOrDefault(p => string.Equals(p.PairId, pairId, StringComparison.Ordinal));
+            var outcome = PairingCore.Consume(session, secret, DateTimeOffset.UtcNow);
+            if (outcome != PairOutcome.Ok || session is null) return false;
+            _pairings.Remove(session);
+            StateChanged?.Invoke();
+            return true;
+        }
     }
 
     public void RevokeDevice(string deviceId)

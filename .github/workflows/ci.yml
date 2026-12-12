@@ -272,6 +272,10 @@ jobs:
         with:
           python-version: '3.12'
 
+      - name: 密钥扫描（明文 Key / 私钥 / 签名密码）
+        run: python NOBS/scripts/check_secrets.py --all
+        shell: pwsh
+
       - name: XAML 资源引用体检
         run: python NOBS/scripts/check_resources.py
         shell: pwsh
@@ -433,6 +437,20 @@ jobs:
           if ($code -ne 0) { throw "增量包可升级性校验失败：verify_delta.py 退出码 $code（0=PASS，非 0=FAIL）" }
           Write-Host '增量包可升级性校验通过（PASS）'
 
+      - name: 密钥产物闸门（不得上传 free_ai_key / 证书 / keystore）
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $pakeWin = Join-Path $env:GITHUB_WORKSPACE 'NOBS/PAKE/windows'
+          $bad = @(Get-ChildItem -LiteralPath $pakeWin -Recurse -File -ErrorAction SilentlyContinue | Where-Object {
+              $_.Name -match '^(free_ai_key.*|local\.properties|keystore\.properties)$' -or
+              $_.Extension -in '.pfx', '.p12', '.jks', '.keystore'
+          })
+          if ($bad.Count -gt 0) {
+              throw "构建产物中发现密钥/证书文件，拒绝上传：" + (($bad | Select-Object -ExpandProperty FullName) -join ', ')
+          }
+          Write-Host '密钥产物闸门通过：PAKE/windows 内无独立密钥/证书/keystore 文件'
+
       - name: Upload NOBS/PAKE/windows
         if: always()
         uses: actions/upload-artifact@v4
@@ -446,8 +464,9 @@ jobs:
   release:
     name: '打标签自动发版 (tag V* / X*)'
     needs: windows
-    # 只在 tag 推送时发版：master 推送 / PR 也会跑 windows job，但不能建 Release
-    if: startsWith(github.ref, 'refs/tags/')
+    # 只在 tag 推送时发版：master 推送 / PR 也会跑 windows job，但不能建 Release。
+    # `-pc` 后缀是历史版本归档标签（如 V3.9.0-pc），只用于保留旧发布，不重新发版。
+    if: startsWith(github.ref, 'refs/tags/') && !endsWith(github.ref, '-pc')
     runs-on: windows-latest
     permissions:
       contents: write
@@ -471,6 +490,13 @@ jobs:
           # 不跟随 PowerShell 的 Set-Location，相对路径在别的 step 里会写错地方。
           $ws = $env:GITHUB_WORKSPACE
           $pakeWin = Join-Path $ws 'NOBS/PAKE/windows'
+          $bad = @(Get-ChildItem -LiteralPath $pakeWin -Recurse -File -ErrorAction SilentlyContinue | Where-Object {
+              $_.Name -match '^(free_ai_key.*|local\.properties|keystore\.properties)$' -or
+              $_.Extension -in '.pfx', '.p12', '.jks', '.keystore'
+          })
+          if ($bad.Count -gt 0) {
+              throw "发布资产中发现密钥/证书文件，拒绝发版：" + (($bad | Select-Object -ExpandProperty FullName) -join ', ')
+          }
           # 只哈希顶层文件（安装包 / 便携包 / 增量包 / 知识库资产）；manifests/ 是内部清单，不作为发布资产
           $assets = @(Get-ChildItem -LiteralPath $pakeWin -File | Sort-Object Name)
           if ($assets.Count -eq 0) { throw "没有找到可发布的产物：$pakeWin（检查 windows job 的 upload-artifact 是否成功）" }

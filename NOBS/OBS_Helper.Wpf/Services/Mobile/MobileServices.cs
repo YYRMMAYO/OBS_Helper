@@ -208,10 +208,18 @@ public sealed class MobileUploadInfo
 public sealed class MobileUploadService
 {
     public const long MaxBytes = 50L * 1024 * 1024;
+    /// <summary>V3.9.0（M9）：上传目录总配额，避免手机反复快传把磁盘吃满。</summary>
+    public const long QuotaBytes = 500L * 1024 * 1024;
+    /// <summary>V3.9.0（M9）：快传文件默认保留 7 天。</summary>
+    public static readonly TimeSpan Retention = TimeSpan.FromDays(7);
     private readonly string _directory;
+    private readonly Func<DateTimeOffset> _clock;
 
-    public MobileUploadService(string? directory = null)
-        => _directory = directory ?? Path.Combine(HostBridge.AppDataDirectory, "mobile", "uploads");
+    public MobileUploadService(string? directory = null, Func<DateTimeOffset>? clock = null)
+    {
+        _directory = directory ?? Path.Combine(HostBridge.AppDataDirectory, "mobile", "uploads");
+        _clock = clock ?? (() => DateTimeOffset.UtcNow);
+    }
 
     public string DirectoryPath => _directory;
 
@@ -223,6 +231,9 @@ public sealed class MobileUploadService
         try
         {
             Directory.CreateDirectory(_directory);
+            CleanupExpired();
+            if (CurrentBytes() + part.Data.LongLength > QuotaBytes)
+                return (false, FeatureErrors.MobUploadTooLarge, null);
             var name = DateTime.Now.ToString("yyyyMMdd-HHmmss") + "-" + LanPolicy.NewToken(6)[..8] + kind;
             var path = Path.Combine(_directory, name);
             File.WriteAllBytes(path, part.Data);
@@ -238,6 +249,40 @@ public sealed class MobileUploadService
         catch (Exception)
         {
             return (false, FeatureErrors.MobUploadBadType, null);
+        }
+    }
+
+    /// <summary>删除超过保留期的快传文件；返回删除数量。</summary>
+    public int CleanupExpired()
+    {
+        try
+        {
+            if (!Directory.Exists(_directory)) return 0;
+            var cutoff = _clock() - Retention;
+            var removed = 0;
+            foreach (var file in new DirectoryInfo(_directory).GetFiles())
+            {
+                if (file.LastWriteTimeUtc >= cutoff.UtcDateTime) continue;
+                try { file.Delete(); removed++; } catch (Exception) { }
+            }
+            return removed;
+        }
+        catch (Exception)
+        {
+            return 0;
+        }
+    }
+
+    public long CurrentBytes()
+    {
+        try
+        {
+            if (!Directory.Exists(_directory)) return 0;
+            return new DirectoryInfo(_directory).GetFiles().Sum(f => f.Length);
+        }
+        catch (Exception)
+        {
+            return 0;
         }
     }
 
@@ -572,7 +617,11 @@ public sealed class MediaServerManager : IDisposable
         _sidecars = sidecars;
         _obs = obs;
         _osVersion = osVersion ?? (() => OsSupport.Current);
+        _sidecars.Exited += OnSidecarExited;
     }
+
+    /// <summary>V3.9.0：会话 / 媒体服务状态变化（sidecar 退出、停止、启动）。</summary>
+    public event Action? StateChanged;
 
     public PhoneCameraSession? Session
     {
@@ -623,17 +672,30 @@ public sealed class MediaServerManager : IDisposable
 
         var validated = ValidateAdd(cameraId);
         if (!validated.Ok) return (false, validated.Code, null);
+        if (!string.IsNullOrWhiteSpace(cameraId))
+        {
+            lock (_gate)
+            {
+                if (_sessions.ContainsKey(cameraId.Trim())) return (false, FeatureErrors.MultiLimit, null);
+            }
+        }
 
         bool startedNow = false;
         if (Sessions.Count == 0)
         {
+            // V3.9.0（S1）：启动前先清掉上次残留的进程与配置。旧实现把 sidecar 留在后台，
+            // 下一次启动复用旧进程/旧端口，而旧配置里的 path 鉴权回调已经失效，表现就是「再开没画面」。
+            _sidecars.Stop(entry);
+            ClearRuntimeState(deleteConfig: true);
+
             try
             {
-                _rtspPort = FreePort();
-                _rtmpPort = FreePort();
-                _srtPort = FreePort();
-                _apiPort = FreePort();
-                _webrtcPort = FreePort();
+                var ports = AllocatePorts(5);
+                _rtspPort = ports[0];
+                _rtmpPort = ports[1];
+                _srtPort = ports[2];
+                _apiPort = ports[3];
+                _webrtcPort = ports[4];
             }
             catch (SocketException) { return (false, FeatureErrors.CamPortInUse, null); }
 
@@ -739,16 +801,27 @@ public sealed class MediaServerManager : IDisposable
         }
     }
 
-    public void StopCamera(string cameraId)
+    public void StopCamera(string cameraId) => _ = StopCameraAsync(cameraId);
+
+    /// <summary>V3.9.0（M5）：停止机位时等待 OBS 删除来源，再把媒体服务一起收尾。</summary>
+    public async Task StopCameraAsync(string cameraId)
     {
         PhoneCameraSession? session;
         lock (_gate)
         {
             if (!_sessions.Remove(cameraId, out session)) return;
         }
-        _ = _obs.RawRequestAsync("RemoveInput", new Dictionary<string, object?> { ["inputName"] = session.SourceName });
+        try
+        {
+            await _obs.RawRequestAsync("RemoveInput",
+                new Dictionary<string, object?> { ["inputName"] = session.SourceName }).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            FileLogger.Warn("Mobile", $"删除手机摄像头来源失败（{session.CameraId}）：{ex.Message}");
+        }
         // 会话已从活动表移除：鉴权服务立即拒绝该 path 的新连接；已建立的连接尽量踢掉。
-        _ = KickConnectionsAsync(session.StreamKey);
+        await KickConnectionsAsync(session.StreamKey).ConfigureAwait(false);
         if (Sessions.Count == 0) StopAll();
     }
 
@@ -804,11 +877,9 @@ public sealed class MediaServerManager : IDisposable
     public void StopAll()
     {
         string? config;
-        int count;
         PhoneCameraAuthServer? auth;
         lock (_gate)
         {
-            count = _sessions.Count;
             _sessions.Clear();
             config = _configPath;
             _configPath = null;
@@ -816,9 +887,44 @@ public sealed class MediaServerManager : IDisposable
             _authServer = null;
         }
         auth?.Dispose();
+        // V3.9.0（S1）：无论会话数为多少都幂等停机。旧实现用「已清空的会话数 > 0」判断，
+        // 停最后一台机位时永远不会停 mediamtx，进程与端口残留到下次启动。
         var entry = _sidecars.Manifest.Find("mediamtx");
-        if (count > 0 && entry is not null) _sidecars.Stop(entry);
+        if (entry is not null) _sidecars.Stop(entry);
         try { if (config is not null) File.Delete(config); } catch { }
+        StateChanged?.Invoke();
+    }
+
+    /// <summary>清理运行态；只在调用方已持有 <see cref="_gate"/> 或确保无并发时使用。</summary>
+    private void ClearRuntimeState(bool deleteConfig)
+    {
+        PhoneCameraAuthServer? auth;
+        string? config;
+        lock (_gate)
+        {
+            auth = _authServer;
+            _authServer = null;
+            config = _configPath;
+            _configPath = null;
+            if (deleteConfig) _sessions.Clear();
+        }
+        auth?.Dispose();
+        if (deleteConfig)
+        {
+            try { if (config is not null) File.Delete(config); } catch { }
+            _rtspPort = _rtmpPort = _srtPort = _apiPort = _webrtcPort = 0;
+        }
+    }
+
+    /// <summary>sidecar 意外退出：清空会话，避免 UI 继续显示「运行中」，下次启动可重新拉起。</summary>
+    private void OnSidecarExited(SidecarEntry entry, int code)
+    {
+        if (!string.Equals(entry.Id, "mediamtx", StringComparison.OrdinalIgnoreCase)) return;
+        // 旧进程退出事件可能晚于新进程启动：新进程已接管时不要清掉新会话。
+        if (_sidecars.IsRunning(entry)) return;
+        FileLogger.Warn("Mobile", $"媒体服务已退出（code={code}），清理手机机位会话。");
+        ClearRuntimeState(deleteConfig: true);
+        StateChanged?.Invoke();
     }
 
     /// <summary>
@@ -925,7 +1031,8 @@ public sealed class MediaServerManager : IDisposable
 
     private async Task<bool> ApplyLayoutAsync(PhoneCameraSession session, PhoneCameraLayout layout, CancellationToken ct)
     {
-        if (session.SceneItemId <= 0 || !_obs.IsConnected) return true;
+        // V3.9.0（S7）：OBS 未连接 / 来源尚未创建时不能假装成功。
+        if (!_obs.IsConnected || session.SceneItemId <= 0) return false;
         var settings = await _obs.RawRequestAsync("GetVideoSettings", null, ct).ConfigureAwait(false);
         var width = 1920;
         var height = 1080;
@@ -934,35 +1041,62 @@ public sealed class MediaServerManager : IDisposable
             if (data.TryGetProperty("baseWidth", out var w) && w.TryGetInt32(out var bw)) width = bw;
             if (data.TryGetProperty("baseHeight", out var h) && h.TryGetInt32(out var bh)) height = bh;
         }
-        var index = Sessions.ToList().FindIndex(s => s.CameraId == session.CameraId);
-        if (index < 0) index = 0;
-        var (x, y, w2, h2) = MultiCamCore.SlotBounds(
-            layout == PhoneCameraLayout.PipBottomRight ? MultiCamCore.Layout.Pip : MultiCamCore.Layout.Grid2x2,
-            index, width, height);
+
+        var sourceWidth = session.Quality.Width;
+        var sourceHeight = session.Quality.Height;
+        var (x, y, w2, h2) = PhoneCameraCore.ComputeBounds(
+            width, height, sourceWidth, sourceHeight, layout);
+
+        var transform = new Dictionary<string, object?>
+        {
+            ["positionX"] = x,
+            ["positionY"] = y,
+            ["boundsType"] = "OBS_BOUNDS_SCALE_INNER",
+            ["boundsWidth"] = w2,
+            ["boundsHeight"] = h2,
+            ["boundsAlignment"] = 0,
+        };
+
+        // 竖屏裁切：横向源按 9:16 居中裁切，避免 OBS 在 9:16 框里留黑边。
+        if (layout == PhoneCameraLayout.PortraitCrop && sourceWidth > sourceHeight)
+        {
+            var cropWidth = Math.Max(1, (int)(sourceHeight * 9.0 / 16.0));
+            var cropLeft = Math.Max(0, (sourceWidth - cropWidth) / 2);
+            transform["cropLeft"] = cropLeft;
+            transform["cropRight"] = Math.Max(0, sourceWidth - cropWidth - cropLeft);
+            transform["cropTop"] = 0;
+            transform["cropBottom"] = 0;
+        }
+
         var result = await _obs.RawRequestAsync("SetSceneItemTransform", new Dictionary<string, object?>
         {
             ["sceneName"] = session.SceneName,
             ["sceneItemId"] = session.SceneItemId,
-            ["sceneItemTransform"] = new Dictionary<string, object?>
-            {
-                ["positionX"] = x,
-                ["positionY"] = y,
-                ["boundsType"] = "OBS_BOUNDS_SCALE_INNER",
-                ["boundsWidth"] = w2,
-                ["boundsHeight"] = h2,
-                ["boundsAlignment"] = 0,
-            },
+            ["sceneItemTransform"] = transform,
         }, ct).ConfigureAwait(false);
         return result.Ok;
     }
 
-    private static int FreePort()
+    /// <summary>一次申请 N 个互不相同的回环端口（避免 5 次 FreePort 撞车）。</summary>
+    private static int[] AllocatePorts(int count)
     {
-        var listener = new TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
-        listener.Stop();
-        return port;
+        var ports = new HashSet<int>();
+        var listeners = new List<TcpListener>();
+        try
+        {
+            while (ports.Count < count)
+            {
+                var listener = new TcpListener(IPAddress.Loopback, 0);
+                listener.Start();
+                listeners.Add(listener);
+                ports.Add(((IPEndPoint)listener.LocalEndpoint).Port);
+            }
+        }
+        finally
+        {
+            foreach (var listener in listeners) listener.Stop();
+        }
+        return ports.ToArray();
     }
 
     public void Dispose() => StopAll();

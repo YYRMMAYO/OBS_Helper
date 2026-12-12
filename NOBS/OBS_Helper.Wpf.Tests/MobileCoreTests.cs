@@ -1,4 +1,4 @@
-using OBS_Helper.Wpf.Models.Mobile;
+﻿using OBS_Helper.Wpf.Models.Mobile;
 using OBS_Helper.Wpf.Services.Mobile;
 using OBS_Helper.Wpf.Services.Security;
 using Xunit;
@@ -143,6 +143,38 @@ public class MobileCoreTests
         var store = new MobileSessionStore(path, () => Now);
         for (var i = 0; i < LanPolicy.MaxDevices; i++) Assert.NotNull(store.Register("p" + i, MobileRole.Viewer));
         Assert.Null(store.Register("overflow", MobileRole.Viewer));
+        try { Directory.Delete(Path.GetDirectoryName(path)!, true); } catch { }
+    }
+
+    [Fact]
+    public void RePairingTheSameDeviceRefreshesInsteadOfConsumingASlot()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "obshelper-test-" + Guid.NewGuid().ToString("N"), "devices.json");
+        var store = new MobileSessionStore(path, () => Now);
+        var first = store.Register("phone", MobileRole.Operator, "device-1")!.Value;
+        for (var i = 0; i < 10; i++)
+        {
+            var again = store.Register("phone", MobileRole.Operator, "device-1");
+            Assert.NotNull(again);
+            Assert.Equal("device-1", again!.Value.Device.DeviceId);
+        }
+        Assert.Single(store.Devices);
+        Assert.Null(store.Authenticate(first.Token));
+        try { Directory.Delete(Path.GetDirectoryName(path)!, true); } catch { }
+    }
+
+    [Fact]
+    public void RefreshRotatesTheTokenAndKeepsTheDevice()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "obshelper-test-" + Guid.NewGuid().ToString("N"), "devices.json");
+        var store = new MobileSessionStore(path, () => Now);
+        var first = store.Register("phone", MobileRole.Operator)!.Value;
+        var refreshed = store.Refresh(first.Token);
+        Assert.NotNull(refreshed);
+        Assert.Equal(first.Device.DeviceId, refreshed!.Value.Device.DeviceId);
+        Assert.NotEqual(first.Token, refreshed.Value.Token);
+        Assert.Null(store.Authenticate(first.Token));
+        Assert.NotNull(store.Authenticate(refreshed.Value.Token));
         try { Directory.Delete(Path.GetDirectoryName(path)!, true); } catch { }
     }
 
@@ -436,5 +468,38 @@ public class MobileCoreTests
         Assert.Contains("\"stream.stop\"", html);
         Assert.Contains("confirmStopStream", html);
         Assert.Contains("img-src 'self' data: blob:", LanPolicy.PageCsp);
+    }
+
+    [Theory]
+    [InlineData(1920, 1080, 0, 0, 1920, 1080)]
+    [InlineData(1280, 720, 870, 489, 384, 216)]
+    [InlineData(1920, 1080, 0, 0, 640, 1080)]
+    public void CameraLayoutsUseTheWholeCanvasWhereExpected(int cw, int ch, int x, int y, int w, int h)
+    {
+        var layout = w == cw && h == ch ? PhoneCameraLayout.Fullscreen
+            : w == 640 ? PhoneCameraLayout.SideLeftThird
+            : PhoneCameraLayout.PipBottomRight;
+        var bounds = PhoneCameraCore.ComputeBounds(cw, ch, 1280, 720, layout);
+        Assert.Equal((x, y, w, h), bounds);
+    }
+
+    [Fact]
+    public void FullscreenLayoutIsNotAQuarterGrid()
+    {
+        var full = PhoneCameraCore.ComputeBounds(1920, 1080, 1280, 720, PhoneCameraLayout.Fullscreen);
+        Assert.Equal((0, 0, 1920, 1080), full);
+        var pip = PhoneCameraCore.ComputeBounds(1920, 1080, 1280, 720, PhoneCameraLayout.PipBottomRight);
+        Assert.Equal((1305, 734, 576, 324), pip);
+    }
+
+    [Fact]
+    public void PortraitCropFitsNineBySixteenAndHandlesEmptyCanvas()
+    {
+        var bounds = PhoneCameraCore.ComputeBounds(1920, 1080, 1280, 720, PhoneCameraLayout.PortraitCrop);
+        Assert.Equal(607, bounds.Width);
+        Assert.Equal(1079, bounds.Height);
+        Assert.Equal(656, bounds.X);
+        Assert.Equal(0, bounds.Y);
+        Assert.Equal((0, 0, 0, 0), PhoneCameraCore.ComputeBounds(0, 1080, 1280, 720, PhoneCameraLayout.Fullscreen));
     }
 }

@@ -114,11 +114,15 @@ public static class UpdaterBootstrap
             catch (Exception ex)
             {
                 FileLogger.Error("Updater", "自身 exe 改名失败：" + ex.Message);
+                WriteErrorMarker(pendingDir, "self exe rename: " + ex.Message);
                 return 1;
             }
 
-            // 4) 逐个复制新文件；被锁定的旧文件先改名再复制（Windows 允许重命名已加载的 DLL）
+            // 4) 逐个复制新文件；被锁定的旧文件先改名再复制（Windows 允许重命名已加载的 DLL）。
+            //    V3.9.0（O1）：每个目标先留备份；任一文件失败就逆序回滚，绝不留下「新 DLL + 旧 exe」。
             var copied = 0;
+            var backupRoot = Path.Combine(pendingDir, "backup");
+            var records = new List<CopyRecord>();
             foreach (var entry in manifest.Files)
             {
                 try
@@ -126,15 +130,22 @@ public static class UpdaterBootstrap
                     var rel = IncrementalUpdateService.ToLocalPath(entry.Path);
                     var src = Path.Combine(filesDir, rel);
                     var dst = Path.Combine(appDir, rel);
-                    Directory.CreateDirectory(Path.GetDirectoryName(dst)!);
+                    if (!File.Exists(src))
+                        throw new FileNotFoundException("更新包缺少文件", src);
 
-                    CopyWithRenameSwap(src, dst);
+                    var record = CopyWithBackup(src, dst, backupRoot, rel);
+                    records.Add(record);
+                    if (!string.IsNullOrWhiteSpace(entry.Sha256)
+                        && !string.Equals(FileHasher.Sha256(dst), entry.Sha256, StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidDataException("复制后哈希不一致");
                     copied++;
                 }
                 catch (Exception ex)
                 {
                     FileLogger.Error("Updater", $"复制 {entry.Path} 失败：" + ex.Message);
+                    Rollback(records);
                     TryRestoreSelf(selfExe, selfOld);
+                    WriteErrorMarker(pendingDir, $"copy {entry.Path}: {ex.Message}");
                     return 1;
                 }
             }
@@ -162,6 +173,7 @@ public static class UpdaterBootstrap
             {
                 // 标记写失败不致命（新版本启动时也会尝试清理）
             }
+            try { if (Directory.Exists(backupRoot)) Directory.Delete(backupRoot, true); } catch (Exception) { }
 
             FileLogger.Info("Updater", $"自举完成：{copied}/{manifest.Files.Count} 个文件已就位，拉起新版本。");
 
@@ -182,6 +194,7 @@ public static class UpdaterBootstrap
         catch (Exception ex)
         {
             FileLogger.Error("Updater", "自举更新异常：" + ex);
+            WriteErrorMarker(pendingDir, "unhandled: " + ex.Message);
             TryRestoreSelf(selfExe, selfOld);
             return 1;
         }
@@ -192,18 +205,96 @@ public static class UpdaterBootstrap
     }
 
     /// <summary>复制源文件到目标；目标被占用（IOException）时先改名换位再复制。</summary>
-    private static void CopyWithRenameSwap(string src, string dst)
+    private static CopyRecord CopyWithBackup(string src, string dst, string backupRoot, string rel)
     {
+        Directory.CreateDirectory(Path.GetDirectoryName(dst)!);
+        var existed = File.Exists(dst);
+        string? backup = null;
+        var movedToBackup = false;
+        if (existed)
+        {
+            backup = Path.Combine(backupRoot, rel);
+            Directory.CreateDirectory(Path.GetDirectoryName(backup)!);
+            try
+            {
+                File.Copy(dst, backup, overwrite: true);
+            }
+            catch (IOException)
+            {
+                // 已加载的 DLL 可能不允许复制但允许改名：直接改名到备份位置。
+                try { File.Delete(backup); } catch (Exception) { }
+                File.Move(dst, backup, overwrite: true);
+                movedToBackup = true;
+            }
+        }
+
         try
         {
             File.Copy(src, dst, overwrite: true);
         }
         catch (IOException)
         {
-            var old = dst + ".old";
-            try { File.Delete(old); } catch (Exception) { }
-            File.Move(dst, old, overwrite: true);
-            File.Copy(src, dst, overwrite: true);
+            if (existed && !movedToBackup && backup is not null)
+            {
+                try { File.Delete(backup); } catch (Exception) { }
+                File.Move(dst, backup, overwrite: true);
+                movedToBackup = true;
+            }
+            try
+            {
+                File.Copy(src, dst, overwrite: true);
+            }
+            catch (Exception)
+            {
+                // 当前文件失败也要就地还原，避免外层回滚拿不到这条记录。
+                try
+                {
+                    if (File.Exists(dst)) File.Delete(dst);
+                    if (existed && backup is not null && File.Exists(backup))
+                        File.Copy(backup, dst, overwrite: true);
+                }
+                catch (Exception) { }
+                throw;
+            }
+        }
+
+        return new CopyRecord(dst, backup);
+    }
+
+    /// <summary>逆序回滚已替换的文件；新增文件直接删除，原有文件从备份还原。</summary>
+    private static void Rollback(List<CopyRecord> records)
+    {
+        for (var i = records.Count - 1; i >= 0; i--)
+        {
+            var record = records[i];
+            try
+            {
+                if (File.Exists(record.Destination)) File.Delete(record.Destination);
+                if (record.Backup is not null && File.Exists(record.Backup))
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(record.Destination)!);
+                    File.Move(record.Backup, record.Destination, overwrite: true);
+                }
+            }
+            catch (Exception ex)
+            {
+                FileLogger.Error("Updater", $"回滚 {record.Destination} 失败：" + ex.Message);
+            }
+        }
+    }
+
+    private sealed record CopyRecord(string Destination, string? Backup);
+
+    private static void WriteErrorMarker(string pendingDir, string message)
+    {
+        try
+        {
+            File.WriteAllText(Path.Combine(pendingDir, ErrorMarker),
+                DateTimeOffset.UtcNow.ToString("O") + " " + message);
+        }
+        catch (Exception)
+        {
+            // 标记写失败不改变回滚结果
         }
     }
 

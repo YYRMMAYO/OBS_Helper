@@ -425,17 +425,32 @@ public sealed class MobileSessionStore
     }
 
     /// <summary>登记新设备。设备数已达上限返回 null；token 明文只返回一次。</summary>
+    /// <remarks>V3.9.0（M7）：同一 deviceId 重复扫码时更新原记录与 token，不再占新名额。</remarks>
     public (MobileDevice Device, string Token)? Register(string name, MobileRole role, string? deviceId = null)
     {
         lock (_gate)
         {
             CleanupExpired();
-            if (_devices.Count(d => !d.Revoked) >= LanPolicy.MaxDevices) return null;
             var token = LanPolicy.NewToken(32);
             var now = _clock();
+            var id = string.IsNullOrWhiteSpace(deviceId) ? LanPolicy.NewToken(16) : deviceId!.Trim();
+            var existing = _devices.FirstOrDefault(d => !d.Revoked
+                && string.Equals(d.DeviceId, id, StringComparison.Ordinal));
+            if (existing is not null)
+            {
+                existing.Name = LanPolicy.SanitizeDeviceName(name);
+                existing.Role = MobileRoles.Name(role);
+                existing.TokenHash = LanPolicy.HashToken(token);
+                existing.LastSeenUtc = now;
+                existing.ExpiresUtc = now.AddHours(LanPolicy.SessionHours);
+                Save();
+                return (existing, token);
+            }
+
+            if (_devices.Count(d => !d.Revoked) >= LanPolicy.MaxDevices) return null;
             var device = new MobileDevice
             {
-                DeviceId = string.IsNullOrWhiteSpace(deviceId) ? LanPolicy.NewToken(16) : deviceId!,
+                DeviceId = id,
                 Name = LanPolicy.SanitizeDeviceName(name),
                 Role = MobileRoles.Name(role),
                 TokenHash = LanPolicy.HashToken(token),
@@ -466,8 +481,28 @@ public sealed class MobileSessionStore
         }
     }
 
-    public bool Revoke(string deviceId)
+    /// <summary>V3.9.0（M7）：用当前 token 换新 token，并延长过期时间；旧 token 立即失效。</summary>
+    public (MobileDevice Device, string Token)? Refresh(string? token)
     {
+        if (string.IsNullOrWhiteSpace(token)) return null;
+        lock (_gate)
+        {
+            var hash = LanPolicy.HashToken(token);
+            var now = _clock();
+            var device = _devices.FirstOrDefault(d => !d.Revoked && LanPolicy.FixedTimeEquals(d.TokenHash, hash));
+            if (device is null) return null;
+            if (device.ExpiresUtc <= now) return null;
+            if (now - device.LastSeenUtc > TimeSpan.FromMinutes(LanPolicy.IdleMinutes)) return null;
+            var next = LanPolicy.NewToken(32);
+            device.TokenHash = LanPolicy.HashToken(next);
+            device.LastSeenUtc = now;
+            device.ExpiresUtc = now.AddHours(LanPolicy.SessionHours);
+            Save();
+            return (device, next);
+        }
+    }
+
+    public bool Revoke(string deviceId)    {
         lock (_gate)
         {
             var device = _devices.FirstOrDefault(d => d.DeviceId == deviceId);

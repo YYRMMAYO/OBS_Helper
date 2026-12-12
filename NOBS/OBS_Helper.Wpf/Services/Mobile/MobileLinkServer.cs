@@ -4,6 +4,7 @@ using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Threading.Channels;
 using OBS_Helper.Wpf.Models.Mobile;
 using OBS_Helper.Wpf.Services.Obs;
 using OBS_Helper.Wpf.Services.Security;
@@ -274,6 +275,11 @@ public sealed class MobileLinkServer : IDisposable
             await HandlePairAsync(stream, request, remote).ConfigureAwait(false);
             return;
         }
+        if (path == "/api/token/refresh" && request.Method == "POST")
+        {
+            await HandleTokenRefreshAsync(stream, request).ConfigureAwait(false);
+            return;
+        }
         if (path == "/api/state" && request.Method == "GET")
         {
             var device = Authenticate(request);
@@ -424,7 +430,7 @@ public sealed class MobileLinkServer : IDisposable
             return;
         }
 
-        var registered = _sessions.Register(body.DeviceName, MobileRole.Operator);
+        var registered = _sessions.Register(body.DeviceName, MobileRole.Operator, body.DeviceId);
         if (registered is null)
         {
             await WriteAsync(stream, Json(409, Error(FeatureErrors.MobDeviceLimit))).ConfigureAwait(false);
@@ -444,6 +450,30 @@ public sealed class MobileLinkServer : IDisposable
         lock (_gate) _pairings.Remove(session);
         await WriteAsync(stream, Json(200, payload)).ConfigureAwait(false);
         StateChanged?.Invoke();
+    }
+
+    private async Task HandleTokenRefreshAsync(NetworkStream stream, HttpRequest request)
+    {
+        var header = request.Header("Authorization") ?? "";
+        if (!header.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
+        {
+            await WriteAsync(stream, Json(401, Error(FeatureErrors.MobTokenInvalid))).ConfigureAwait(false);
+            return;
+        }
+        var refreshed = _sessions.Refresh(header["Bearer ".Length..].Trim());
+        if (refreshed is null)
+        {
+            await WriteAsync(stream, Json(401, Error(FeatureErrors.MobTokenInvalid))).ConfigureAwait(false);
+            return;
+        }
+        var (device, token) = refreshed.Value;
+        await WriteAsync(stream, Json(200, JsonSerializer.Serialize(new
+        {
+            ok = true,
+            token,
+            role = MobileRoles.Name(device.ParsedRole),
+            deviceId = device.DeviceId,
+        }, MobileStateCore.JsonOptions))).ConfigureAwait(false);
     }
 
     private async Task HandleCommandAsync(NetworkStream stream, MobileDevice device, byte[] body, CancellationToken ct)
@@ -656,6 +686,7 @@ public sealed class MobileLinkServer : IDisposable
             if (!IsRunning) return;
             clients = _clients.Where(c => c.Authenticated && c.IsOpen).ToList();
         }
+        var now = DateTimeOffset.UtcNow;
         foreach (var client in clients)
         {
             var device = _sessions.Devices.FirstOrDefault(d => d.DeviceId == client.DeviceId);
@@ -663,8 +694,9 @@ public sealed class MobileLinkServer : IDisposable
             try
             {
                 var json = MobileStateCore.Serialize(_snapshots.Build(device));
-                if (client.IsWs) client.SendTextAsync(json).GetAwaiter().GetResult();
-                else client.SendTextAsync("data: " + json + "\n\n").GetAwaiter().GetResult();
+                // V3.9.0（S8）：快照没变就不发；每 5 秒至少发一次心跳，手机端据此判断链路存活。
+                if (!client.ShouldPush(json, now)) continue;
+                client.EnqueueText(client.IsWs ? json : "data: " + json + "\n\n");
             }
             catch (Exception) { client.Close(); }
         }
@@ -674,6 +706,18 @@ public sealed class MobileLinkServer : IDisposable
     {
         private readonly NetworkStream _stream;
         private readonly SemaphoreSlim _writeGate = new(1, 1);
+        private readonly Channel<byte[]> _outbox = Channel.CreateBounded<byte[]>(
+            new BoundedChannelOptions(8)
+            {
+                FullMode = BoundedChannelFullMode.DropOldest,
+                SingleReader = true,
+                SingleWriter = false,
+            });
+        private readonly CancellationTokenSource _cts = new();
+        private readonly Task _writer;
+        private string _lastPayload = "";
+        private DateTimeOffset _lastPush;
+
         public bool IsWs { get; }
         public string DeviceId { get; private set; } = "";
         public bool Authenticated { get; private set; }
@@ -683,6 +727,7 @@ public sealed class MobileLinkServer : IDisposable
         {
             _stream = stream;
             IsWs = isWs;
+            _writer = Task.Run(WriteLoopAsync);
         }
 
         public void Authenticate(MobileDevice device)
@@ -691,26 +736,74 @@ public sealed class MobileLinkServer : IDisposable
             Authenticated = true;
         }
 
+        /// <summary>快照变化才推送；最多 5 秒补一次心跳。</summary>
+        public bool ShouldPush(string json, DateTimeOffset now)
+        {
+            lock (_outbox)
+            {
+                if (string.Equals(_lastPayload, json, StringComparison.Ordinal)
+                    && now - _lastPush < TimeSpan.FromSeconds(5)) return false;
+                _lastPayload = json;
+                _lastPush = now;
+                return true;
+            }
+        }
+
         public Task SendTextAsync(string text) => IsWs
             ? SendAsync(WebSocketFrameCore.EncodeText(text))
             : SendAsync(Encoding.UTF8.GetBytes(text));
 
+        /// <summary>推送只入队，绝不阻塞定时器线程；队列满时丢最旧的快照。</summary>
+        public void EnqueueText(string text)
+        {
+            if (!IsOpen) return;
+            var payload = IsWs ? WebSocketFrameCore.EncodeText(text) : Encoding.UTF8.GetBytes(text);
+            _outbox.Writer.TryWrite(payload);
+        }
+
         public async Task SendAsync(byte[] payload)
         {
             if (!IsOpen) return;
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(2));
             try
             {
-                await _writeGate.WaitAsync().ConfigureAwait(false);
-                try { await _stream.WriteAsync(payload).ConfigureAwait(false); }
+                await _writeGate.WaitAsync(timeout.Token).ConfigureAwait(false);
+                try { await _stream.WriteAsync(payload, timeout.Token).ConfigureAwait(false); }
                 finally { _writeGate.Release(); }
             }
-            catch (Exception) { IsOpen = false; }
+            catch (Exception) { Close(); }
+        }
+
+        private async Task WriteLoopAsync()
+        {
+            try
+            {
+                await foreach (var payload in _outbox.Reader.ReadAllAsync(_cts.Token).ConfigureAwait(false))
+                {
+                    using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+                    try
+                    {
+                        await _writeGate.WaitAsync(timeout.Token).ConfigureAwait(false);
+                        try { await _stream.WriteAsync(payload, timeout.Token).ConfigureAwait(false); }
+                        finally { _writeGate.Release(); }
+                    }
+                    catch (Exception)
+                    {
+                        Close();
+                        break;
+                    }
+                }
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception) { Close(); }
         }
 
         public void Close()
         {
             if (!IsOpen) return;
             IsOpen = false;
+            try { _cts.Cancel(); } catch { }
+            _outbox.Writer.TryComplete();
             try { if (IsWs) _stream.Write(WebSocketFrameCore.EncodeClose(1000)); } catch { }
             try { _stream.Dispose(); } catch { }
         }
@@ -721,5 +814,6 @@ public sealed class MobileLinkServer : IDisposable
         [JsonPropertyName("pairId")] public string PairId { get; set; } = "";
         [JsonPropertyName("secret")] public string Secret { get; set; } = "";
         [JsonPropertyName("deviceName")] public string DeviceName { get; set; } = "";
+        [JsonPropertyName("deviceId")] public string DeviceId { get; set; } = "";
     }
 }

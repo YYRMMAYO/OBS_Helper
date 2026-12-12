@@ -1,19 +1,19 @@
-using OBS_Helper.Wpf.Navigation;
+﻿using OBS_Helper.Wpf.Navigation;
 using OBS_Helper.Wpf.Services.Shell;
 using Xunit;
 
 namespace OBS_Helper.Wpf.Tests;
 
-/// <summary>功能中心目录：46 项能力必须全部登记、ID 唯一、路由存在。</summary>
+/// <summary>功能中心目录：已交付能力必须全部登记、ID 唯一、路由存在。</summary>
 public class FeatureCatalogTests
 {
     [Fact]
-    public void CatalogCoversAllFortySixNewFeatures()
-        => Assert.Equal(46, FeatureCatalog.NewFeatureCount);
+    public void CatalogCoversAllDeliveredNewFeatures()
+        => Assert.Equal(43, FeatureCatalog.NewFeatureCount);
 
     [Fact]
     public void CatalogAlsoCoversConvenientOlderFeatures()
-        => Assert.True(FeatureCatalog.FeatureCount > 46);
+        => Assert.True(FeatureCatalog.FeatureCount > 43);
 
     [Fact]
     public void TimerModuleIsRegistered()
@@ -57,7 +57,7 @@ public class FeatureCatalogTests
     {
         var featured = Assert.Single(FeatureCatalog.Modules.Where(m => m.Highlighted));
         Assert.Equal("mobile", featured.Id);
-        Assert.Equal(12, featured.Features.Count);
+        Assert.Equal(9, featured.Features.Count);
     }
 
     [Fact]

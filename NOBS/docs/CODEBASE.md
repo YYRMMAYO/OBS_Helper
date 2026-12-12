@@ -1,4 +1,4 @@
-# OBS帮助助手 · 项目库代码清单（CODEBASE）
+﻿# OBS帮助助手 · 项目库代码清单（CODEBASE）
 
 > 本文件是 `OBS_Helper.Wpf`（Windows 原生 WPF 版）的完整代码清单：
 > 按模块列出每个源码 / 资源文件及其职责，方便快速定位代码。
@@ -306,8 +306,8 @@ NOBS/
 | 文件 | 职责 |
 |---|---|
 | `Localization/Strings.cs` | 文案表入口（纯 BCL、零 WPF）：当前语言、`T(key)` / `T(key, args)`、键集、语言标识归一化、缺键回退次序。 |
-| `Localization/StringTableZhHans.cs` | 简体中文文案（默认语言，**3667 条键**，按模块分段）。 |
-| `Localization/StringTableEnUs.cs` | English 文案（**3667 条键**，键集必须与中文表完全一致，有单测钉死）。 |
+| `Localization/StringTableZhHans.cs` | 简体中文文案（默认语言，**3639 条键**，按模块分段）。 |
+| `Localization/StringTableEnUs.cs` | English 文案（**3639 条键**，键集必须与中文表完全一致，有单测钉死）。 |
 | `Localization/ContentAssets.cs` | 随包离线内容的**按语言取资产**统一入口（V2.9.3）：外部缓存 → 当前语言内嵌 → 中文内嵌（最后一级兜底必写 WARN，否则英文用户会「安静地看到中文内容」）。 |
 | `Localization/DataValues.cs` | 数据驱动展示值的**跨语言**判定（severity / level / badge：中文「常见」与英文 `Common` 都认）。 |
 | `Services/LocalizationService.cs` | 语言服务：读 / 写偏好（`prefs.json` 的 `obshelper.language`）、解析首启语言（用户选择 > 安装向导 `language.ini` > 中文）、把整表写进 `Application.Resources`、广播 `Changed`。 |
@@ -404,3 +404,127 @@ NOBS/
 - `Services/Diagnostics/DiagnosticPackageCore.cs` / `DiagnosticPackageService.cs`：脱敏诊断包（G08）
 - `docs/V3.6.0_AUDIT.md`、`V3.6.0_TECH_GUIDE.md`、`V3.6.0_IMPLEMENTATION_STATUS.md`：审计 / 指引 / 实现状态
 - `third_party/meTimer/LICENSE.md` / `NOTICE.md` 与根 `THIRD_PARTY_NOTICES.md`：署名与许可证边界
+
+## V3.9.0 核对：补充登记
+
+以下文件此前已在仓库中但 CODEBASE 未逐条登记；V3.9.0 按 `check_docs.py --strict-all` 的实测结果补齐。
+
+- `Assets/appicon_x.ico`
+- `Assets/donate-alipay.png`
+- `Assets/donate-wechat.png`
+- `Assets/platforms.en-US.json`
+- `Assets/platforms.json`
+- `Controls/Nav.cs`
+- `Controls/SelfCheckCard.xaml`
+- `Controls/SelfCheckCard.xaml.cs`
+- `Controls/SimpleStreamCard.xaml`
+- `Controls/SimpleStreamCard.xaml.cs`
+- `Controls/SyncOffsetDialog.xaml`
+- `Controls/SyncOffsetDialog.xaml.cs`
+- `Controls/WheelForwarder.cs`
+- `Localization/FallbackNotice.cs`
+- `Localization/LanguageRegistry.cs`
+- `Models/Live/Live2DModels.cs`
+- `Models/Live/LivePlatform.cs`
+- `Models/Mobile/MobileModels.cs`
+- `Models/Plugins/PluginInstallManifest.cs`
+- `Services/Ai/AiHostService.cs`
+- `Services/Analytics/InsightsCore.cs`
+- `Services/Appearance/SkinPalette.cs`
+- `Services/Appearance/UiProfileCore.cs`
+- `Services/Audio/AudioChainService.cs`
+- `Services/Automation/AutomationCore.cs`
+- `Services/Chat/ChatCore.cs`
+- `Services/Chat/ChatServices.cs`
+- `Services/Clips/ClipsCore.cs`
+- `Services/Dependencies/DependencyCore.cs`
+- `Services/Dependencies/DependencyInstallCore.cs`
+- `Services/Dependencies/DependencyInstallService.cs`
+- `Services/Dependencies/DependencyProvisioner.cs`
+- `Services/Dependencies/DependencyService.cs`
+- `Services/Dependencies/SidecarDependencySource.cs`
+- `Services/Diagnostics/ChecklistAutoFillCore.cs`
+- `Services/Diagnostics/ChecklistAutoFillService.cs`
+- `Services/Diagnostics/DiagnosticPackageService.cs`
+- `Services/Diagnostics/MachineProfileCore.cs`
+- `Services/Diagnostics/MachineProfileService.cs`
+- `Services/Diagnostics/SessionReviewCore.cs`
+- `Services/Diagnostics/SessionReviewService.cs`
+- `Services/Hardware/LightingService.cs`
+- `Services/Hardware/MidiService.cs`
+- `Services/Host/SecretCodec.cs`
+- `Services/Interop/SidecarCore.cs`
+- `Services/Interop/SidecarManager.cs`
+- `Services/Knowledge/MyKnowledgeBaseCore.cs`
+- `Services/Knowledge/MyKnowledgeBaseService.cs`
+- `Services/Knowledge/ProblemFeedbackCore.cs`
+- `Services/Live/CompanionAppCore.cs`
+- `Services/Live/GoLiveCore.cs`
+- `Services/Live/GoLiveService.cs`
+- `Services/Live/Live2DCaptureCore.cs`
+- `Services/Live/Live2DModelCore.cs`
+- `Services/Live/Live2DSetupService.cs`
+- `Services/Live/MultiCamCore.cs`
+- `Services/Live/PlatformCatalogService.cs`
+- `Services/Live/RemoteGuestService.cs`
+- `Services/Live/RoomOverlayAssets.cs`
+- `Services/Live/RoomOverlayCore.cs`
+- `Services/Live/RoomOverlayServer.cs`
+- `Services/Live/RoomService.cs`
+- `Services/Live/ThemeMarketService.cs`
+- `Services/Live/VTubeStudioClient.cs`
+- `Services/Live/VtsProtocolCore.cs`
+- `Services/Mobile/FirewallHelper.cs`
+- `Services/Mobile/MobileCore.cs`
+- `Services/Mobile/MobileLinkServer.cs`
+- `Services/Mobile/MobilePageAssets.cs`
+- `Services/Mobile/MobileServices.cs`
+- `Services/Mobile/PhoneCameraAuthServer.cs`
+- `Services/Mobile/PhoneCameraCore.cs`
+- `Services/Mobile/QrCodeCore.cs`
+- `Services/ObsConfig/SceneTemplateCaptureCore.cs`
+- `Services/ObsConfig/SimpleStreamingCore.cs`
+- `Services/ObsConfig/TrashService.cs`
+- `Services/Plugins/GitHubReachability.cs`
+- `Services/Plugins/GitHubSearchCore.cs`
+- `Services/Plugins/PluginCompatCore.cs`
+- `Services/Plugins/PluginStateStore.cs`
+- `Services/Recording/ArchiveService.cs`
+- `Services/Recording/AutoArchiveService.cs`
+- `Services/Recording/RecordingArchiveCore.cs`
+- `Services/Recording/RecordingArchiveService.cs`
+- `Services/Recording/RecordingLibraryService.cs`
+- `Services/ReleaseChannel.cs`
+- `Services/Search/SearchQueryCore.cs`
+- `Services/Security/HttpWireCore.cs`
+- `Services/Security/LanPolicy.cs`
+- `Services/Security/WebSocketFrameCore.cs`
+- `Services/Shell/FeatureCatalog.cs`
+- `Services/Shell/PanicService.cs`
+- `Services/Shell/SelfCheckResult.cs`
+- `Services/Shell/SimpleStreamingService.cs`
+- `Services/Stream/StreamCore.cs`
+- `Services/Streaming/RelayService.cs`
+- `Services/Subtitles/AsrCore.cs`
+- `Services/Subtitles/AsrServices.cs`
+- `Services/Subtitles/VoiceControlService.cs`
+- `Services/Subtitles/WhisperModelCore.cs`
+- `Services/Subtitles/WhisperModelService.cs`
+- `Services/Tools/DiskBenchmarkService.cs`
+- `Services/UiSkin.cs`
+- `Views/AutomationPage.xaml`
+- `Views/AutomationPage.xaml.cs`
+- `Views/FeatureHubPage.xaml`
+- `Views/FeatureHubPage.xaml.cs`
+- `Views/InsightsPage.xaml`
+- `Views/InsightsPage.xaml.cs`
+- `Views/InteractionPage.xaml`
+- `Views/InteractionPage.xaml.cs`
+- `Views/MobileLinkPage.xaml`
+- `Views/MobileLinkPage.xaml.cs`
+- `Views/SplashWindow.xaml`
+- `Views/SplashWindow.xaml.cs`
+- `Views/StreamPage.xaml`
+- `Views/StreamPage.xaml.cs`
+- `Views/VirtualLivePage.xaml`
+- `Views/VirtualLivePage.xaml.cs`

@@ -55,8 +55,6 @@
       <StackPanel x:Name="ModuleList" />
       <TextBlock Text="{DynamicResource Loc.feature.hub.note}" Style="{StaticResource CaptionText}"
                  Margin="0,14,0,0" TextWrapping="Wrap" />
-      <TextBlock Text="{DynamicResource Loc.feature.hub.statusNote}" Style="{StaticResource CaptionText}"
-                 Margin="0,6,0,0" TextWrapping="Wrap" />
     </StackPanel>
   </ScrollViewer>
 </UserControl>

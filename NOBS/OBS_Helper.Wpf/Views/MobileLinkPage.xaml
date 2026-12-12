@@ -175,17 +175,6 @@
             </WrapPanel>
             <TextBlock Style="{StaticResource CaptionText}" Margin="0,2,0,0" TextWrapping="Wrap"
                        Text="{DynamicResource Loc.mobile.camera.installHint}" />
-
-            <TextBlock Style="{StaticResource H3Text}" Margin="0,14,0,4"
-                       Text="{DynamicResource Loc.mobile.camera.browserTitle}" />
-            <Border Style="{StaticResource SoftPanel}" Padding="12">
-              <StackPanel>
-                <TextBlock Style="{StaticResource CaptionText}" TextWrapping="Wrap"
-                           Text="{DynamicResource Loc.mobile.camera.browserBoundary}" />
-                <TextBlock Style="{StaticResource CaptionText}" Margin="0,6,0,0" TextWrapping="Wrap"
-                           Text="{DynamicResource Loc.mobile.camera.browserAdvanced}" />
-              </StackPanel>
-            </Border>
           </StackPanel>
         </Border>
 
@@ -200,25 +189,6 @@
             <TextBlock Style="{StaticResource H3Text}" Margin="0,10,0,2"
                        Text="{DynamicResource Loc.mobile.usb.ios}" />
             <TextBlock x:Name="IosStepsText" Style="{StaticResource BodyText}" TextWrapping="Wrap" />
-          </StackPanel>
-        </Border>
-
-        <TextBlock Style="{StaticResource SectionTitle}" Margin="0,18,0,8"
-                   Text="{DynamicResource Loc.mobile.notify.title}" />
-        <Border Style="{StaticResource Card}" Padding="16">
-          <StackPanel>
-            <TextBlock Style="{StaticResource CaptionText}" TextWrapping="Wrap"
-                       Text="{DynamicResource Loc.mobile.notify.desc}" />
-            <WrapPanel Margin="0,10,0,0">
-              <Button x:Name="NotifyEnableButton" Style="{StaticResource SecondaryButton}"
-                      Content="{DynamicResource Loc.mobile.notify.enable}" Click="OnNotifyEnableClick" />
-              <Button x:Name="NotifyAuthButton" Style="{StaticResource SecondaryButton}" Margin="8,0,0,0"
-                      Content="{DynamicResource Loc.mobile.notify.authorize}" Click="OnNotifyAuthClick" />
-              <Button x:Name="NotifyReadButton" Style="{StaticResource SecondaryButton}" Margin="8,0,0,0"
-                      Content="{DynamicResource Loc.mobile.notify.read}" Click="OnNotifyReadClick" />
-            </WrapPanel>
-            <TextBlock x:Name="NotifyResultText" Style="{StaticResource BodyText}" Margin="0,10,0,0"
-                       TextWrapping="Wrap" />
           </StackPanel>
         </Border>
       </StackPanel>
@@ -240,16 +210,6 @@
             </WrapPanel>
             <TextBlock x:Name="MulticamNote" Style="{StaticResource CaptionText}" Margin="0,8,0,0"
                        TextWrapping="Wrap" />
-            <Separator Margin="0,12,0,8" />
-            <TextBlock Style="{StaticResource H3Text}" Text="{DynamicResource Loc.mobile.guest.title}" />
-            <WrapPanel Margin="0,6,0,0">
-              <Button x:Name="GuestStartButton" Style="{StaticResource SecondaryButton}" Content="{DynamicResource Loc.mobile.guest.start}" Click="OnGuestStartClick" />
-              <Button x:Name="GuestStopButton" Style="{StaticResource GhostButton}" Margin="8,0,0,0" Content="{DynamicResource Loc.mobile.guest.stop}" Click="OnGuestStopClick" />
-              <CheckBox x:Name="GuestRecordCheck" Content="{DynamicResource Loc.mobile.guest.record}" Margin="12,0,0,0" VerticalAlignment="Center" Click="OnGuestRecordClick" />
-            </WrapPanel>
-            <TextBox x:Name="GuestInviteBox" Margin="0,8,0,0" IsReadOnly="True" TextWrapping="Wrap" />
-            <TextBlock x:Name="GuestBlockedText" Style="{StaticResource CaptionText}" Margin="0,6,0,0" TextWrapping="Wrap" />
-            <StackPanel x:Name="GuestList" Margin="0,6,0,0" />
           </StackPanel>
         </Border>
       </StackPanel>

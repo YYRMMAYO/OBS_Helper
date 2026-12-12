@@ -540,12 +540,17 @@ async function pair() {
     name = name.slice(0, 40);
     writeStore("obshelper.deviceName", name);
   }
+  let deviceId = readStore("obshelper.deviceId");
+  if (!deviceId) {
+    deviceId = "web-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10);
+    writeStore("obshelper.deviceId", deviceId);
+  }
   $("devname").textContent = t("pairing");
   showBanner(t("pairing"));
   try {
     const r = await fetch("/api/pair", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ pairId: pairIdFromPath(), secret: secret, deviceName: name, capabilities: ["remote", "preview", "prompter", "upload"] })
+      body: JSON.stringify({ pairId: pairIdFromPath(), secret: secret, deviceName: name, deviceId: deviceId, capabilities: ["remote", "preview", "prompter", "upload"] })
     });
     const j = await r.json().catch(() => ({}));
     if (!r.ok || !j.ok) {
@@ -575,6 +580,19 @@ function pairFailed() {
   showBanner(t("pairFailed"));
   setDot("");
 }
+
+async function refreshToken() {
+  if (!state.token) return;
+  try {
+    const r = await fetch("/api/token/refresh", {
+      method: "POST", headers: { "Authorization": "Bearer " + state.token }
+    });
+    if (!r.ok) return;
+    const j = await r.json().catch(() => ({}));
+    if (j && j.token) { state.token = j.token; writeStore("obshelper.token", j.token); }
+  } catch (e) { }
+}
+setInterval(refreshToken, 10 * 60 * 1000);
 
 function connect() {
   if (!state.token) return;

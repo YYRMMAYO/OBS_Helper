@@ -1,12 +1,12 @@
-<div align="center">
+﻿<div align="center">
 
 <img src="../assets/banner.svg" alt="OBS Helper — offline-first troubleshooting copilot for OBS Studio" width="100%"/>
 
 # OBS Helper · OBS帮助助手
 
-**Current release: V3.7.3** — OBS Studio 33.0.1 alignment: recognises the new `<name>\<name>.dll + data` plugin layout and the portable-mode plugin root, fixes install detection when the OBS 33 installer has no `obs-plugins` folder, and accepts 33-style plugin packages. 1912 unit tests and 37 headless self-test items pass. See [RELEASE_NOTES_v3.7.3.md](RELEASE_NOTES_v3.7.3.md).
+**Current release: V3.9.0** — Phone-link P0 fixes and UI cleanup: media server stops cleanly, all four camera layouts work, state pushes are no longer blocked by a stalled client, failed updates roll back, and Feature Center only lists delivered capabilities. 1919 unit tests and 37 headless self-test items pass. See [RELEASE_NOTES_v3.9.0.md](RELEASE_NOTES_v3.9.0.md).
 
-> **V / X series**: V releases use `V3.7.3`-style versions; X releases use `X` + `MMdd` date codes such as `X1031`, with `Y1`/`Y2`/`Y3` appended for a second release on the same day. Both share features and the data folder (the X series only adds its own icon), but each channel only checks its own tags: V builds only `V*`, X builds only `X*`.
+> **V / X series**: V releases use `V3.9.0`-style versions; X releases use `X` + `MMdd` date codes such as `X1031`, with `Y1`/`Y2`/`Y3` appended for a second release on the same day. Both share features and the data folder (the X series only adds its own icon), but each channel only checks its own tags: V builds only `V*`, X builds only `X*`.
 
 > **This is the developer-facing full documentation for the Windows native WPF version and it lives inside `NOBS/`**;
 > the repository-root [`README.md`](../README.md) is the complete user-facing guide (features · usage · installation),
@@ -23,7 +23,7 @@
 [![OBS](https://img.shields.io/badge/OBS-33.0.1-302E31.svg)](https://github.com/obsproject/obs-studio/releases)
 [![Offline](https://img.shields.io/badge/offline--first-2ea44f.svg)]()
 [![Incremental Update](https://img.shields.io/badge/Incremental%20Update-3.9MB-7dd3fc.svg)]()
-[![Tests](https://img.shields.io/badge/Tests-1912%20passed-2ea44f.svg)]()
+[![Tests](https://img.shields.io/badge/Tests-1919%20passed-2ea44f.svg)]()
 [![License](https://img.shields.io/badge/License-MIT-green.svg)](../LICENSE)
 
 **English** · [简体中文](README.md)

@@ -20,12 +20,12 @@ namespace OBS_Helper.Wpf.Views;
 public partial class MobileLinkPage : UserControl, INavigationAware
 {
     private PairingSession? _pairing;
-    private string _guestInvite = "";
     private string _cameraQrKey = "";
     private string _cameraWhipQrKey = "";
     private DateTimeOffset _pairingExpiry;
     private System.Windows.Threading.DispatcherTimer? _tick;
     private bool _subscribed;
+    private bool _mediaSubscribed;
 
     public MobileLinkPage()
     {
@@ -41,6 +41,11 @@ public partial class MobileLinkPage : UserControl, INavigationAware
             AppServices.MobileLink.StateChanged += OnServiceChanged;
             _subscribed = true;
         }
+        if (!_mediaSubscribed)
+        {
+            AppServices.MediaServer.StateChanged += OnMediaChanged;
+            _mediaSubscribed = true;
+        }
         ApplyTab(parameter as string);
         RefreshAll();
         return Task.CompletedTask;
@@ -53,12 +58,23 @@ public partial class MobileLinkPage : UserControl, INavigationAware
             AppServices.MobileLink.StateChanged -= OnServiceChanged;
             _subscribed = false;
         }
+        if (_mediaSubscribed)
+        {
+            AppServices.MediaServer.StateChanged -= OnMediaChanged;
+            _mediaSubscribed = false;
+        }
         _tick?.Stop();
         _tick = null;
         return Task.CompletedTask;
     }
 
     private void OnServiceChanged() => Dispatcher.BeginInvoke(new Action(RefreshDeviceArea));
+
+    private void OnMediaChanged() => Dispatcher.BeginInvoke(new Action(() =>
+    {
+        RefreshCamera();
+        RefreshMulticam();
+    }));
 
     private void BuildCombos()
     {
@@ -646,9 +662,9 @@ public partial class MobileLinkPage : UserControl, INavigationAware
                 Tag = session.CameraId,
                 Margin = new Thickness(8, 0, 0, 0),
             };
-            stop.Click += (_, _) =>
+            stop.Click += async (_, _) =>
             {
-                AppServices.MediaServer.StopCamera(session.CameraId);
+                await AppServices.MediaServer.StopCameraAsync(session.CameraId).ConfigureAwait(true);
                 RefreshCamera();
                 RefreshMulticam();
             };
@@ -663,48 +679,6 @@ public partial class MobileLinkPage : UserControl, INavigationAware
                 Style = (Style)FindResource("MutedText"),
                 Margin = new Thickness(0, 2, 0, 2),
             });
-        }
-
-        var service = AppServices.RemoteGuests;
-        GuestStartButton.IsEnabled = !service.IsRunning;
-        GuestStopButton.IsEnabled = service.IsRunning;
-        GuestRecordCheck.IsChecked = service.Room?.RecordingEnabled == true;
-        GuestInviteBox.Text = service.IsRunning
-            ? Strings.T("mobile.guest.invite") + "\n" + _guestInvite
-            : "";
-        GuestBlockedText.Text = service.MediaBlockedReason + "\n" + Strings.T("mobile.guest.consent");
-        GuestList.Children.Clear();
-        if (service.Room is null || service.Room.Guests.Count == 0)
-        {
-            GuestList.Children.Add(new TextBlock
-            {
-                Text = Strings.T("mobile.guest.noGuests"),
-                Style = (Style)FindResource("MutedText"),
-            });
-            return;
-        }
-        foreach (var guest in service.Room.Guests)
-        {
-            var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 2, 0, 2) };
-            row.Children.Add(new TextBlock
-            {
-                Text = $"{guest.Name} · {(guest.RecordingConsent ? "consent" : "no-consent")}",
-                Style = (Style)FindResource("BodyText"),
-                VerticalAlignment = VerticalAlignment.Center,
-            });
-            var kick = new Button
-            {
-                Content = Strings.T("mobile.guest.kick"),
-                Style = (Style)FindResource("GhostButton"),
-                Margin = new Thickness(8, 0, 0, 0),
-            };
-            kick.Click += (_, _) =>
-            {
-                AppServices.RemoteGuests.Kick(guest.Id);
-                RefreshMulticam();
-            };
-            row.Children.Add(kick);
-            GuestList.Children.Add(row);
         }
     }
 
@@ -725,11 +699,11 @@ public partial class MobileLinkPage : UserControl, INavigationAware
         RefreshMulticam();
     }
 
-    private void OnStopCameraClick(object sender, RoutedEventArgs e)
+    private async void OnStopCameraClick(object sender, RoutedEventArgs e)
     {
         var session = AppServices.MediaServer.Sessions.LastOrDefault();
         if (session is null) return;
-        AppServices.MediaServer.StopCamera(session.CameraId);
+        await AppServices.MediaServer.StopCameraAsync(session.CameraId).ConfigureAwait(true);
         RefreshCamera();
         RefreshMulticam();
     }
@@ -744,29 +718,6 @@ public partial class MobileLinkPage : UserControl, INavigationAware
         RefreshMulticam();
     }
 
-    private void OnGuestStartClick(object sender, RoutedEventArgs e)
-    {
-        var lan = AppServices.MobileLink.Address?.ToString() ?? "";
-        var (ok, code, invite) = AppServices.RemoteGuests.Start(lan);
-        if (!ok)
-        {
-            AppServices.Toast.Show(FeatureErrors.Describe(code));
-            return;
-        }
-        _guestInvite = invite;
-        RefreshMulticam();
-    }
-
-    private void OnGuestStopClick(object sender, RoutedEventArgs e)
-    {
-        AppServices.RemoteGuests.Stop();
-        _guestInvite = "";
-        RefreshMulticam();
-    }
-
-    private void OnGuestRecordClick(object sender, RoutedEventArgs e)
-        => AppServices.RemoteGuests.SetRecording(GuestRecordCheck.IsChecked == true);
-
     private void RefreshUsbGuide()
     {
         var guide = AppServices.UsbCamera;
@@ -775,38 +726,6 @@ public partial class MobileLinkPage : UserControl, INavigationAware
             : Strings.T("mobile.usb.notDetected");
         AndroidStepsText.Text = string.Join("\n", guide.AndroidSteps);
         IosStepsText.Text = string.Join("\n", guide.IosSteps);
-    }
-
-    // ------------------------------------------------------------ 通知 / 快传
-
-    private void OnNotifyEnableClick(object sender, RoutedEventArgs e)
-    {
-        var service = AppServices.MobileNotify;
-        service.SetEnabled(!service.Enabled);
-        NotifyEnableButton.Content = Strings.T("mobile.notify.enable") + (service.Enabled ? " ✓" : "");
-        NotifyResultText.Text = "";
-    }
-
-    private void OnNotifyAuthClick(object sender, RoutedEventArgs e)
-    {
-        AppServices.MobileNotify.Authorize();
-        NotifyResultText.Text = Strings.T("mobile.notify.authorize");
-    }
-
-    private async void OnNotifyReadClick(object sender, RoutedEventArgs e)
-    {
-        var (ok, text, code) = await AppServices.MobileNotify.ReadClipboardOnceAsync().ConfigureAwait(true);
-        if (!ok)
-        {
-            NotifyResultText.Text = FeatureErrors.Describe(code);
-            return;
-        }
-        if (!MobileNotifyCore.TryPrepare(text, out var prepared))
-        {
-            NotifyResultText.Text = Strings.T("mobile.notify.blocked");
-            return;
-        }
-        NotifyResultText.Text = Strings.T("mobile.notify.result", prepared);
     }
 
     private void RefreshUploads()

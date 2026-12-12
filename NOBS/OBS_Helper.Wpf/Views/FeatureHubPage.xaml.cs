@@ -198,21 +198,18 @@ public partial class FeatureHubPage : UserControl, INavigationAware
         var chips = new WrapPanel();
         foreach (var feature in module.Features)
         {
-            chips.Children.Add(new Border
+            var chip = new Button
             {
-                Background = (Brush)FindResource("Surface2Brush"),
-                BorderBrush = (Brush)FindResource("LineBrush"),
-                BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(999),
-                Padding = new Thickness(8, 3, 8, 3),
+                Content = Strings.T(feature.TitleKey),
+                Style = (Style)FindResource("GhostButton"),
+                Padding = new Thickness(9, 3, 9, 3),
                 Margin = new Thickness(0, 0, 6, 6),
-                Child = new TextBlock
-                {
-                    Text = FeatureChipText(feature),
-                    FontSize = (double)FindResource("FontSizeXs"),
-                    Foreground = (Brush)FindResource("TextBrush"),
-                },
-            });
+                FontSize = (double)FindResource("FontSizeXs"),
+                Tag = (feature.Route, feature.Tab),
+                ToolTip = Strings.T(module.TitleKey),
+            };
+            chip.Click += OnOpenModule;
+            chips.Children.Add(chip);
         }
         text.Children.Add(chips);
         grid.Children.Add(text);
@@ -237,16 +234,6 @@ public partial class FeatureHubPage : UserControl, INavigationAware
     {
         if (sender is not Button { Tag: ValueTuple<string, string> target }) return;
         AppServices.Navigation.Navigate(target.Item1, string.IsNullOrEmpty(target.Item2) ? null : target.Item2);
-    }
-
-    /// <summary>功能 chip：把「实验性 / 规划中 / 本地」直接标在能力名后面。</summary>
-    private static string FeatureChipText(FeatureEntry feature)
-    {
-        var status = FeatureCatalog.StatusOf(feature.Id);
-        var title = Strings.T(feature.TitleKey);
-        return string.Equals(status, "stable", StringComparison.OrdinalIgnoreCase)
-            ? title
-            : title + " · " + Strings.T("feature.status." + status);
     }
 
     /// <summary>运行环境准备：5 个可自动安装的组件 + 当前状态 + 一键按钮。</summary>

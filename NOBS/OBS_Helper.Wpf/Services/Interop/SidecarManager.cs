@@ -2,11 +2,117 @@ using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
 using System.Net.Http;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using OBS_Helper.Wpf.Services.Host;
 using OBS_Helper.Wpf.Services.Mobile;
 
 namespace OBS_Helper.Wpf.Services.Interop;
+
+/// <summary>
+/// V3.9.0：把 sidecar 子进程绑定到 Windows Job Object，父进程正常退出 / 崩溃时由系统收尾。
+/// 不依赖应用自己的 Dispose —— 任务管理器结束进程、蓝屏重启前的强制终止也能清掉子进程。
+/// </summary>
+internal static class ChildProcessJob
+{
+    private const int JobObjectExtendedLimitInformation = 9;
+    private const uint JobObjectLimitKillOnJobClose = 0x2000;
+
+    private static readonly object Gate = new();
+    private static IntPtr _job;
+    private static bool _unavailable;
+
+    public static void TryAssign(Process process)
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        try
+        {
+            lock (Gate)
+            {
+                if (_unavailable) return;
+                if (_job == IntPtr.Zero)
+                {
+                    _job = CreateJobObject(IntPtr.Zero, null);
+                    if (_job == IntPtr.Zero) { _unavailable = true; return; }
+                    var info = new JobObjectExtendedLimitInformationNative
+                    {
+                        BasicLimitInformation = new JobObjectBasicLimitInformationNative
+                        {
+                            LimitFlags = JobObjectLimitKillOnJobClose,
+                        },
+                    };
+                    var size = Marshal.SizeOf<JobObjectExtendedLimitInformationNative>();
+                    var ptr = Marshal.AllocHGlobal(size);
+                    try
+                    {
+                        Marshal.StructureToPtr(info, ptr, false);
+                        if (!SetInformationJobObject(_job, JobObjectExtendedLimitInformation, ptr, (uint)size))
+                        {
+                            _unavailable = true;
+                            return;
+                        }
+                    }
+                    finally
+                    {
+                        Marshal.FreeHGlobal(ptr);
+                    }
+                }
+                if (!AssignProcessToJobObject(_job, process.Handle))
+                    FileLogger.Warn("Sidecar", "assign job object failed; child process will rely on Dispose");
+            }
+        }
+        catch (Exception ex)
+        {
+            _unavailable = true;
+            FileLogger.Warn("Sidecar", $"job object unavailable: {ex.GetType().Name}");
+        }
+    }
+
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    private static extern IntPtr CreateJobObject(IntPtr jobAttributes, string? name);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool SetInformationJobObject(IntPtr job, int infoClass, IntPtr info, uint infoLength);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool AssignProcessToJobObject(IntPtr job, IntPtr process);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct JobObjectBasicLimitInformationNative
+    {
+        public long PerProcessUserTimeLimit;
+        public long PerJobUserTimeLimit;
+        public uint LimitFlags;
+        public UIntPtr MinimumWorkingSetSize;
+        public UIntPtr MaximumWorkingSetSize;
+        public uint ActiveProcessLimit;
+        public UIntPtr Affinity;
+        public uint PriorityClass;
+        public uint SchedulingClass;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct IoCountersNative
+    {
+        public ulong ReadOperationCount;
+        public ulong WriteOperationCount;
+        public ulong OtherOperationCount;
+        public ulong ReadTransferCount;
+        public ulong WriteTransferCount;
+        public ulong OtherTransferCount;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct JobObjectExtendedLimitInformationNative
+    {
+        public JobObjectBasicLimitInformationNative BasicLimitInformation;
+        public IoCountersNative IoInfo;
+        public UIntPtr ProcessMemoryLimit;
+        public UIntPtr JobMemoryLimit;
+        public UIntPtr PeakProcessMemoryUsed;
+        public UIntPtr PeakJobMemoryUsed;
+    }
+}
 
 /// <summary>
 /// 外部进程护栏（V3.4.0 / 批次 0）。
@@ -68,6 +174,7 @@ public sealed class ProcessGuard : IDisposable
                     Exited?.Invoke(id, code);
                 };
                 if (!process.Start()) return false;
+                ChildProcessJob.TryAssign(process);
                 process.BeginOutputReadLine();
                 process.BeginErrorReadLine();
                 _processes[id] = process;
@@ -148,9 +255,17 @@ public sealed class SidecarManager : IDisposable
         _guard = guard ?? new ProcessGuard();
         _http = http ?? CreateHttpClient();
         _osVersion = osVersion ?? (() => Environment.OSVersion.Version);
+        _guard.Exited += (id, code) =>
+        {
+            var entry = _manifest.Find(id);
+            if (entry is not null) Exited?.Invoke(entry, code);
+        };
     }
 
     public event Action? Changed;
+
+    /// <summary>V3.9.0：sidecar 进程退出（含被系统 / 用户结束）。</summary>
+    public event Action<SidecarEntry, int>? Exited;
 
     public SidecarManifest Manifest => _manifest;
 

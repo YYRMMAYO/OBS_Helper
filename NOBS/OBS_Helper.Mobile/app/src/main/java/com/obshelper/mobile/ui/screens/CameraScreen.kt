@@ -315,15 +315,29 @@ fun CameraScreen(vm: AppViewModel, state: UiState, stream: StreamState) {
         }
 
         SectionCard(title = stringResource(R.string.camera_layout)) {
+            // 选中态必须走 Compose 状态：之前直接读 settings（普通 SharedPreferences 读），
+            // 赋值后不会触发重组，看起来就是「点一次之后就切不动了」。
+            var selectedLayout by remember { mutableStateOf(settings.layout) }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Layouts.all.forEach { layout ->
                     ActionButton(
                         text = layoutLabel(layout),
-                        onClick = { vm.updateLayout(layout) },
-                        primary = layout == vm.settings().layout,
+                        onClick = {
+                            selectedLayout = layout
+                            settings.layout = layout
+                            // 推流中才需要通知电脑改布局；只预览时下一次开流会带上。
+                            if (stream.running) vm.updateLayout(layout)
+                        },
+                        primary = layout == selectedLayout,
                     )
                 }
             }
+            Text(
+                if (stream.running) stringResource(R.string.camera_layout_hint_live)
+                else stringResource(R.string.camera_layout_hint_idle),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
 
         if (state.cameraStatus != null) {

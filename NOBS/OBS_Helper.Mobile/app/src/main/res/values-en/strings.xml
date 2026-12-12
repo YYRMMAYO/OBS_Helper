@@ -24,6 +24,8 @@
     <string name="camera_idle">Off</string>
     <string name="camera_previewing">Preview</string>
     <string name="camera_layout">Layout</string>
+    <string name="camera_layout_hint_live">Applied on the PC; the OBS source moves to the new layout immediately.</string>
+    <string name="camera_layout_hint_idle">Preview only: the layout takes effect the next time you start streaming.</string>
     <string name="camera_live">Live</string>
     <string name="camera_pc_publishing">Receiving</string>
     <string name="camera_pc_status">PC status</string>

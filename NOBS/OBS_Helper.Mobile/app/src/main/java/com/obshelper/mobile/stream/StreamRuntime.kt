@@ -88,6 +88,10 @@ class StreamRuntime(private val context: Context) {
     val state: StateFlow<StreamState> = _state
 
     private var stream: StreamBase? = null
+
+    // 上一次 stopStream() 之后 RootEncoder 内部状态未必立刻回到 Idle，
+    // 直接 startStream 会抛 "Stream already started..."。停过一次就重建管线。
+    private var needsRebuild = false
     private var cameraSource: CameraXSource? = null
     private var micSource: MicrophoneSource? = null
     private var statsJob: Job? = null
@@ -95,6 +99,9 @@ class StreamRuntime(private val context: Context) {
     private var preparedQuality: VideoQuality? = null
     private var preparedAudio: Boolean = false
     private var preparedProtocol: String = ""
+
+    private var lastConfig: StreamConfig? = null
+    private var autoRetried = false
     private val busy = AtomicBoolean(false)
 
     val active: Boolean get() = _state.value.running
@@ -171,6 +178,8 @@ class StreamRuntime(private val context: Context) {
     /** 开始推流：复用已准备的管线；没准备过就按 config 准备。 */
     fun start(config: StreamConfig) {
         if (_state.value.running) return
+        lastConfig = config
+        autoRetried = false
         if (preparedQuality?.id != config.quality.id ||
             preparedAudio != config.withAudio ||
             preparedProtocol != config.protocol.lowercase() ||
@@ -178,13 +187,21 @@ class StreamRuntime(private val context: Context) {
         ) {
             prepare(previewView, config.quality, config.withAudio, config.protocol)
         }
-        val current = stream
-        if (current == null) {
+        // RootEncoder 的 startStream 在上一次 stopStream 还没落地时会抛
+        // "Stream already started, stopStream before startStream again"。
+        // 所以只要检测到还处在 streaming 状态，就整条管线重建，不复用。
+        if (stream != null && needsRebuild) {
+            releaseInternal(resetState = false)
+            prepare(previewView, config.quality, config.withAudio, config.protocol)
+            needsRebuild = false
+        }
+        val active = stream
+        if (active == null) {
             fail(ErrorCodes.LocalStream, "stream not prepared", keepPreview = false)
             return
         }
         try {
-            when (val client = current.getStreamClient()) {
+            when (val client = active.getStreamClient()) {
                 is SrtStreamClient -> {
                     config.passphrase?.takeIf { it.isNotBlank() }?.let {
                         client.setPassphrase(it, encryptionFor(it))
@@ -205,11 +222,20 @@ class StreamRuntime(private val context: Context) {
                 errorDetail = "",
                 startedAtMs = 0L,
             )
-            current.startStream(config.url)
+            active.startStream(config.url)
             startStats()
         } catch (error: Throwable) {
             Log.w(Tag, "start failed", error)
-            fail(ErrorCodes.LocalStream, error.message.orEmpty(), keepPreview = true)
+            // 典型的 "Stream already started"：重建管线再试一次。
+            runCatching {
+                releaseInternal(resetState = false)
+                prepare(previewView, config.quality, config.withAudio, config.protocol)
+                stream?.startStream(config.url)
+                startStats()
+            }.onFailure {
+                Log.w(Tag, "retry failed", it)
+                fail(ErrorCodes.LocalStream, it.message.orEmpty(), keepPreview = true)
+            }
         }
     }
 
@@ -218,7 +244,11 @@ class StreamRuntime(private val context: Context) {
         statsJob?.cancel()
         statsJob = null
         val current = stream
-        if (current != null) runCatching { current.stopStream() }
+        if (current != null) {
+            runCatching { current.stopStream() }
+            // 停过一次就重建管线：RootEncoder 内部状态未必立刻回到 Idle。
+            needsRebuild = true
+        }
         _state.value = _state.value.copy(
             phase = if (stream != null) StreamState.Phase.Preview else StreamState.Phase.Idle,
             bitrateKbps = 0,
@@ -338,6 +368,33 @@ class StreamRuntime(private val context: Context) {
         }
 
         override fun onConnectionFailed(reason: String) {
+            // 刚重建会话时，电脑端鉴权服务可能还没来得及登记新的 stream key，
+            // mediamtx 会回 SRT_REJ_PEER（对端拒绝）。稍等再自动重试一次，
+            // 用户不需要自己点第二次。
+            val transient = reason.contains("SRT_REJ", ignoreCase = true) ||
+                reason.contains("Connection refused", ignoreCase = true)
+            if (transient && !autoRetried) {
+                autoRetried = true
+                _state.value = _state.value.copy(phase = StreamState.Phase.Connecting)
+                scope.launch {
+                    delay(1_800)
+                    val cfg = lastConfig
+                    if (cfg != null && _state.value.phase == StreamState.Phase.Connecting) {
+                        runCatching {
+                            releaseInternal(resetState = false)
+                            prepare(previewView, cfg.quality, cfg.withAudio, cfg.protocol)
+                            stream?.startStream(cfg.url)
+                        }.onFailure {
+                            autoRetried = false
+                            fail(ErrorCodes.LocalStream, it.message.orEmpty(), keepPreview = true)
+                        }
+                    } else {
+                        autoRetried = false
+                    }
+                }
+                return
+            }
+            autoRetried = false
             fail(ErrorCodes.LocalStream, reason, keepPreview = true)
         }
 

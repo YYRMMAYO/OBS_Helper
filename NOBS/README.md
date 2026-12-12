@@ -2,9 +2,9 @@
 
 <img src="../assets/banner.svg" alt="OBS Helper — 面向直播新手的 OBS 排障工具" width="100%"/>
 
-**当前版本：V3.9.1** —— **Android App 首次随版发布**：扫码配对、手机当 Wi-Fi 摄像头（固定 16:9）、遥控 / 监看 / 提词 / 设备 / 诊断 / 开播前检查；并修掉联调中发现的三个真故障（mediamtx 配置缺换行、旧二维码端口、错误码缺文案）。PC 端 1927 项单测、App 端 55 项单测全部通过。详见 [`RELEASE_NOTES_v3.9.1.md`](RELEASE_NOTES_v3.9.1.md)。
+**当前版本：V3.9.2** —— 手机摄像头「停了再开」链路修复：**停止推流不再删除 OBS 来源**（场景里调好的元素保留）、停止时标记重建管线（不再 "Stream already started"）、`SRT_REJ_PEER` 自动重试一次、退出后会话自愈。3.9.1 用户可直接热更新。详见 [`RELEASE_NOTES_v3.9.2.md`](RELEASE_NOTES_v3.9.2.md)。
 
-> **手机 App 下载**：[`OBS_Helper_Mobile_3.9.1.apk`](https://github.com/YYRMMAYO/OBS_Helper/releases/latest)（arm64-v8a，20.2 MB，Android 8.0+）。手机浏览器打开 Release 页 → 允许「安装未知来源应用」→ 安装；电脑端「手机联动 → 安装 App」也会给出下载入口与配对二维码。校验用同目录 `SHA256SUMS.txt`。
+> **手机 App 下载**：[`OBS_Helper_Mobile_3.9.2.apk`](https://github.com/YYRMMAYO/OBS_Helper/releases/latest)（arm64-v8a，20.2 MB，Android 8.0+）。手机浏览器打开 Release 页 → 允许「安装未知来源应用」→ 安装；电脑端「手机联动 → 安装 App」也会给出下载入口与配对二维码。校验用同目录 `SHA256SUMS.txt`。
 
 > **V / X 双系列**：V 系列使用 `V3.9.0` 这类版本号；X 系列使用 `X1031` 这类日期码版本号。两者共用同一套功能与数据目录（X 系列仅额外使用专属图标），但更新检查只认各自系列的标签：V 构建只检测 `V*`，X 构建只检测 `X*`。
 
@@ -90,6 +90,7 @@
 
 | 版本 | 重点 | 发布说明 |
 | --- | --- | --- |
+| **V3.9.2** | 修复「停了再开」：OBS 来源保留、管线重建、SRT 拒连自动重试、会话自愈；3.9.1 → 3.9.2 可直接升级 | [`RELEASE_NOTES_v3.9.2.md`](RELEASE_NOTES_v3.9.2.md) |
 | **V3.9.1** | **Android App 首发**：扫码配对、16:9 手机摄像头推流、遥控 / 监看 / 提词 / 设备 / 诊断 / 开播前检查；修 mediamtx 配置、旧二维码端口、错误码文案；PC 1927 + App 55 项单测 | [`RELEASE_NOTES_v3.9.1.md`](RELEASE_NOTES_v3.9.1.md) |
 | **V3.9.0** | 手机联动 P0 修复（媒体服务生命周期、四种布局、异步状态推送）、更新事务化回滚、功能中心去未完成标签、设备重复配对与令牌续期、快传配额；1919 项单测 | [`RELEASE_NOTES_v3.9.0.md`](RELEASE_NOTES_v3.9.0.md) |
 | **V3.7.3** | 适配 OBS Studio 33.0.1：新插件布局 `<插件名>\<插件名>.dll + data`、便携模式插件根、无 `obs-plugins` 安装目录探测、33 风格插件包校验；1912 项单测 | [`RELEASE_NOTES_v3.7.3.md`](RELEASE_NOTES_v3.7.3.md) |

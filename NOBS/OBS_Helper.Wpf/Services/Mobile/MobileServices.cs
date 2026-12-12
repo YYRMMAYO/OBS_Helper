@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using System.IO;
 using System.Net;
 using System.Net.Http;
@@ -803,7 +803,11 @@ public sealed class MediaServerManager : IDisposable
 
     public void StopCamera(string cameraId) => _ = StopCameraAsync(cameraId);
 
-    /// <summary>V3.9.0（M5）：停止机位时等待 OBS 删除来源，再把媒体服务一起收尾。</summary>
+    /// <summary>
+    /// 停止机位：**保留** OBS 里的「手机摄像头」来源，只停媒体服务。
+    /// 用户停一次推流就丢掉场景里调好的位置/缩放/滤镜是不可接受的；再次开流时
+    /// EnsureObsMediaSourceAsync 会把来源的 RTSP 地址改成新会话的地址，自动恢复。
+    /// </summary>
     public async Task StopCameraAsync(string cameraId)
     {
         PhoneCameraSession? session;
@@ -811,15 +815,7 @@ public sealed class MediaServerManager : IDisposable
         {
             if (!_sessions.Remove(cameraId, out session)) return;
         }
-        try
-        {
-            await _obs.RawRequestAsync("RemoveInput",
-                new Dictionary<string, object?> { ["inputName"] = session.SourceName }).ConfigureAwait(false);
-        }
-        catch (Exception ex)
-        {
-            FileLogger.Warn("Mobile", $"删除手机摄像头来源失败（{session.CameraId}）：{ex.Message}");
-        }
+        FileLogger.Info("Mobile", $"停止机位 {cameraId}：保留 OBS 来源 {session.SourceName}");
         // 会话已从活动表移除：鉴权服务立即拒绝该 path 的新连接；已建立的连接尽量踢掉。
         await KickConnectionsAsync(session.StreamKey).ConfigureAwait(false);
         if (Sessions.Count == 0) StopAll();

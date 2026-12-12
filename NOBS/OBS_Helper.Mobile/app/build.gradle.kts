@@ -22,11 +22,11 @@ android {
         applicationId = "com.obshelper.mobile"
         minSdk = 26
         targetSdk = 36
-        versionCode = 3090100
-        versionName = "3.9.1"
+        versionCode = 3090200
+        versionName = "3.9.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
-        // 3.9.1 只发 arm64-v8a（规划 §7.4）：多 ABI 的原生库会白占 5MB+。
+        // 只发 arm64-v8a（规划 §7.4）：多 ABI 的原生库会白占 5MB+。
         ndk { abiFilters += listOf("arm64-v8a") }
     }
 

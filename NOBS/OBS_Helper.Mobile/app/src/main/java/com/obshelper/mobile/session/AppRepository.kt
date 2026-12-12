@@ -730,9 +730,12 @@ class AppRepository(
                 val session = try {
                     create()
                 } catch (error: ApiException) {
-                    if (error.code != ErrorCodes.MultiLimit) throw error
-                    log("电脑端还留着 cam1 旧会话，先清理再重试")
+                    // 退出 App 时没来得及 DELETE，电脑端会留下 cam1：
+                    // 可能是 409 MULTI_LIMIT，也可能是清理过程中拿到空响应（APP_PROTOCOL）。
+                    // 两种情况都做一次「删干净 → 等一下 → 再建」的自愈。
+                    log("开摄像头失败（${error.code}），清理旧会话后重试一次")
                     runCatching { withAuth { gateway, token -> gateway.deleteCameraSession(token, "cam1") } }
+                    delay(1_200)
                     create()
                 }
                 if (!session.ok || session.publish.url.isBlank()) {

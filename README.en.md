@@ -1,12 +1,12 @@
-﻿<div align="center">
+<div align="center">
 
 <img src="assets/banner.svg" alt="OBS Helper — an OBS troubleshooting tool for streamers who are just getting started" width="100%"/>
 
 **OBS Helper · OBS帮助助手** — an OBS troubleshooting / recording / streaming assistant for streamers who are just getting started (native Windows WPF)
 
-**Current release: V3.9.1** (stable) · **The Android app ships for the first time**: QR pairing, the phone as a 16:9 Wi-Fi camera, remote control / monitor / teleprompter / devices / diagnostics / pre-flight check. It also fixes three real defects found during on-device testing.
+**Current release: V3.9.2** (stable) · phone camera "stop and restart" is fixed: the OBS source is kept, the pipeline is rebuilt before restarting, `SRT_REJ_PEER` is retried automatically, and stale sessions self-heal.
 
-> **Download the app**: [`OBS_Helper_Mobile_3.9.1.apk`](https://github.com/YYRMMAYO/OBS_Helper/releases/latest) (arm64-v8a, 20.2 MB, Android 8.0+). Verify with `SHA256SUMS.txt` from the same release.
+> **Download the app**: [`OBS_Helper_Mobile_3.9.2.apk`](https://github.com/YYRMMAYO/OBS_Helper/releases/latest) (arm64-v8a, 20.2 MB, Android 8.0+). Verify with `SHA256SUMS.txt` from the same release.
 
 **Focus of this release**: fix the P0 issues behind “stop the phone camera and it never comes back”, “fullscreen only fills the top-left quarter”, “one stale phone freezes every phone” and “an interrupted update leaves a half-new folder”; remove the Planned / Experimental / Local labels and the internal development guide from Feature Center; re-pairing the same phone no longer consumes a device slot, tokens can be refreshed, and uploads get a 500 MB quota with 7-day cleanup. See [`NOBS/RELEASE_NOTES_v3.9.0.md`](NOBS/RELEASE_NOTES_v3.9.0.md).
 

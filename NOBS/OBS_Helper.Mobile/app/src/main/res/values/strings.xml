@@ -24,6 +24,8 @@
     <string name="camera_idle">未开启</string>
     <string name="camera_previewing">预览中</string>
     <string name="camera_layout">画面布局</string>
+    <string name="camera_layout_hint_live">已下发到电脑，OBS 里的画面会立即按新布局摆放。</string>
+    <string name="camera_layout_hint_idle">当前只预览：布局会在下次开始推流时生效。</string>
     <string name="camera_live">推流中</string>
     <string name="camera_pc_publishing">正在收流</string>
     <string name="camera_pc_status">电脑端状态</string>

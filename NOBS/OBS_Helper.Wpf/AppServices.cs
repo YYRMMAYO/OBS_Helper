@@ -202,7 +202,7 @@ public static class AppServices
     // V3.9.0 App Gateway：HTTPS/WSS 控制面（固定端口 17654），与旧网页 HTTP 服务并存。
     private static readonly Lazy<MobileCertificateStore> _mobileCertificates = new(() => new MobileCertificateStore());
     private static readonly Lazy<MobileAppProtocol> _mobileAppProtocol = new(() =>
-        new MobileAppProtocol(MobileLink, MobileSessions, MobileSnapshots, MobileRouter, MediaServer, Obs));
+        new MobileAppProtocol(MobileLink, MobileSessions, MobileSnapshots, MobileRouter, MediaServer, Obs, MobilePreview));
     private static readonly Lazy<MobileAppGateway> _mobileAppGateway = new(() =>
         new MobileAppGateway(_mobileCertificates.Value, _mobileAppProtocol.Value));
     // 声明顺序放在 _mobileRouter 之前：静态字段初始化按文本顺序执行，

@@ -6,3 +6,7 @@ local.properties
 keystore.properties
 *.jks
 *.keystore
+# 本机离线构建用的仓库映射（含本机路径，不进版本库）
+local-mirrors.gradle
+local-vault.gradle
+.kotlin/

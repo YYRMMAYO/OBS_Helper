@@ -1,4 +1,4 @@
-﻿namespace OBS_Helper.Wpf.Localization;
+namespace OBS_Helper.Wpf.Localization;
 
 /// <summary>
 /// English (en-US) string table (V2.9.2).
@@ -3177,6 +3177,9 @@ internal static class StringTableEnUs
         ["err.MOB_UPLOAD_TOO_LARGE"] = "File exceeds 50 MB",
         ["err.MOB_UPLOAD_BAD_TYPE"] = "Only JPEG / PNG / MP4 are supported",
         ["err.MOB_DEVICE_LIMIT"] = "Device limit reached (5). Revoke an old device first.",
+        ["err.MOB_GATEWAY_PORT_IN_USE"] = "App gateway port 17654 is in use. Free the port and try again.",
+        ["err.MOB_TLS_FAILED"] = "Could not create the app gateway certificate. Check the data folder permissions.",
+        ["err.MOB_PROTOCOL_TOO_OLD"] = "The app version is too old. Update the phone app and try again.",
         ["err.CAM_SIDECAR_MISSING"] = "Media server is not installed. Download it from the prompt.",
         ["err.CAM_SIDECAR_START_FAILED"] = "Media server failed to start. Check port usage or antivirus.",
         ["err.CAM_PORT_IN_USE"] = "Port is in use. Try again.",

@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
@@ -6,6 +6,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using OBS_Helper.Wpf.Models.Mobile;
 using OBS_Helper.Wpf.Navigation;
+using OBS_Helper.Wpf.Services;
 using OBS_Helper.Wpf.Services.Mobile;
 using OBS_Helper.Wpf.Services.Security;
 
@@ -283,6 +284,8 @@ public partial class MobileLinkPage : UserControl, INavigationAware
         var started = AppServices.MobileApp.Start();
         if (!started.Ok)
         {
+            // 启动失败时把原始错误码写进日志：界面上只显示文案，排查时还需要码。
+            FileLogger.Warn("Mobile", $"App Gateway 启动失败：{started.Code}");
             AppServices.Toast.Show(FeatureErrors.Describe(started.Code));
             OnPairClick(sender, e);
             return;

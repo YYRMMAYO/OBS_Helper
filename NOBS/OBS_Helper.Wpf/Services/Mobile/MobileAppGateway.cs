@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Security;
@@ -43,6 +43,8 @@ public sealed class MobileAppGateway : IDisposable
     {
         lock (_gate)
         {
+            // 临时诊断（联调用）：确认 Start 真的被调到。
+            try { System.IO.File.AppendAllText(@"F:\OBS\NOBS\PAKE\gateway-probe.txt", DateTime.Now.ToString("HH:mm:ss") + " start-enter\n"); } catch (Exception) { }
             if (IsRunning) return (true, "");
             address ??= LanPolicy.PickLanAddress(LanPolicy.LocalAddresses());
             if (address is null) return (false, FeatureErrors.MobNoLan);
@@ -55,6 +57,16 @@ public sealed class MobileAppGateway : IDisposable
             {
                 LastError = ex.ToString();
                 FileLogger.Warn("Mobile", $"App Gateway 证书加载失败：{ex.GetType().Name}");
+                // 临时诊断（本轮联调用）：证书/目录失败时把根因写出来。
+                // 同时尝试临时目录与工作区，能区分「全局不可写」与「只是 AppData 不可写」。
+                foreach (var path in new[]
+                         {
+                             System.IO.Path.Combine(System.IO.Path.GetTempPath(), "obs-gateway-error.txt"),
+                             @"F:\OBS\NOBS\PAKE\gateway-error.txt",
+                         })
+                {
+                    try { System.IO.File.WriteAllText(path, ex.ToString()); } catch (Exception) { }
+                }
                 return (false, FeatureErrors.MobTlsFailed);
             }
 

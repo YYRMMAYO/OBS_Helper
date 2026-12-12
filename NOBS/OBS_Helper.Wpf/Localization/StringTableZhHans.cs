@@ -1,4 +1,4 @@
-﻿namespace OBS_Helper.Wpf.Localization;
+namespace OBS_Helper.Wpf.Localization;
 
 /// <summary>
 /// 简体中文文案表（默认语言）。
@@ -3179,6 +3179,9 @@ internal static class StringTableZhHans
         ["err.MOB_UPLOAD_TOO_LARGE"] = "文件超过 50 MB",
         ["err.MOB_UPLOAD_BAD_TYPE"] = "只支持 JPEG / PNG / MP4",
         ["err.MOB_DEVICE_LIMIT"] = "设备数量已达上限（5 台），请先撤销旧设备",
+        ["err.MOB_GATEWAY_PORT_IN_USE"] = "App 接入端口 17654 被占用，请关掉占用该端口的程序后重试",
+        ["err.MOB_TLS_FAILED"] = "App 接入证书创建失败，请检查数据目录权限后重试",
+        ["err.MOB_PROTOCOL_TOO_OLD"] = "App 版本过旧，请升级手机端后再连接",
         ["err.CAM_SIDECAR_MISSING"] = "媒体服务器未安装，请按提示下载",
         ["err.CAM_SIDECAR_START_FAILED"] = "媒体服务器启动失败，请检查端口占用或杀软",
         ["err.CAM_PORT_IN_USE"] = "端口被占用，请重试",

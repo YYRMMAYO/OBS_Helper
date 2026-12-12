@@ -162,23 +162,23 @@ public static class PhoneCameraCore
         if (!string.IsNullOrWhiteSpace(lanAddress) && IPAddress.TryParse(lanAddress, out _))
             origins.Add($"http://{lanAddress}:{webrtcPort}");
         var originList = string.Join(", ", origins.Distinct().Select(o => $"'{o}'"));
+        // 注意：C# 多行原始字符串**不包含**结尾换行（内容止于结束引号前那一行）。
+        // 之前把 {webrtc}{auth} 直接拼在 "api: yes" 前面，结果生成
+        // "webrtcAllowOrigins: [...]authMethod: http" —— mediamtx 解析 yml 直接退出，
+        // 表现为「手机推流一直 Poll timed out」。这里显式补 \n，并用普通字符串避免再踩。
         var webrtc = webrtcPort > 0
-            ? $"""
-webrtc: yes
-webrtcAddress: :{webrtcPort}
-webrtcIPsFromInterfaces: yes
-webrtcAllowOrigins: [{originList}]
-"""
+            ? "webrtc: yes\n" +
+              $"webrtcAddress: :{webrtcPort}\n" +
+              "webrtcIPsFromInterfaces: yes\n" +
+              $"webrtcAllowOrigins: [{originList}]\n"
             : "webrtc: no\n";
         var auth = authPort > 0
-            ? $"""
-authMethod: http
-authHTTPAddress: http://127.0.0.1:{authPort}/auth
-authHTTPExclude:
-  - action: api
-  - action: metrics
-  - action: pprof
-"""
+            ? "authMethod: http\n" +
+              $"authHTTPAddress: http://127.0.0.1:{authPort}/auth\n" +
+              "authHTTPExclude:\n" +
+              "  - action: api\n" +
+              "  - action: metrics\n" +
+              "  - action: pprof\n"
             : "";
         return $"""
 logLevel: warn

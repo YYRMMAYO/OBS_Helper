@@ -82,11 +82,31 @@
 
 脚本开头的注释块写明了各参数的用途，动手前请先读一遍，不要绕过脚本手工拼发布产物。
 
+### 4.1 Android App（`NOBS/OBS_Helper.Mobile/`）
+
+手机端是独立的 Gradle 工程，与 WPF 完全解耦，有自己的版本号（`app/build.gradle.kts` 的
+`versionCode` / `versionName`，需与 PC 端 `csproj` 版本保持一致）。
+
+```powershell
+cd NOBS/OBS_Helper.Mobile
+./gradlew testDebugUnitTest          # JVM 单测
+./gradlew assembleRelease            # 已签名 APK（需要 keystore.properties）
+```
+
+- 签名配置放 `keystore.properties`（**不入库**），格式见 `build.gradle.kts` 里的 `signingConfigs`；
+  `storeFile` 必须用正斜杠，反斜杠会被 `java.util.Properties` 当转义吃掉。
+- 本机网络受限（dl.google.com 不可达）时用 `NOBS/scripts/mobile-build.ps1`：它会把 Gradle 缓存
+  映射成本地 Maven 仓库并生成 `local-vault.gradle`，两者都在 `.gitignore` 内。
+- 只发 arm64-v8a；改包体/图标时同步更新 `RELEASE_NOTES` 里的实测大小与图标说明。
+- 图标由 `NOBS/scripts/gen_mobile_appicon.py` 生成（X 系列同款视觉），改图标请改脚本后重跑，不要手改 PNG。
+
 ## 5. 跑测试
 
 ```powershell
 dotnet test NOBS/OBS_Helper.Wpf.Tests/OBS_Helper.Wpf.Tests.csproj -c Release
 ```
+
+- Android App 单测：`cd NOBS/OBS_Helper.Mobile && ./gradlew testDebugUnitTest`（55 项）。
 
 - 新增纯逻辑（`*Core.cs`）**必须附带单元测试**，且在同一个 PR 内提交。
 - 修 Bug 时优先补一条能复现该 Bug 的测试，再修实现。

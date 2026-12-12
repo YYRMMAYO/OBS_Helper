@@ -70,6 +70,21 @@
 |---|---|---|---|
 | [咩计时 meTimer](https://github.com/zanjie1999/meTimer) | [咩License 1.1](https://github.com/zanjie1999/LICENSE) | 导播计时器的**功能设计参考** | **清洁室独立实现，不复制 `MeTimer.cs` 源代码、图标或截图**；本模块以 MIT 发布。署名与许可证原文见 [`third_party/meTimer/NOTICE.md`](third_party/meTimer/NOTICE.md)、[`third_party/meTimer/LICENSE.md`](third_party/meTimer/LICENSE.md) 与根 `THIRD_PARTY_NOTICES.md`。咩License 禁止商业用途并要求衍生作品同许可开源；本项目未复制其代码，因此不复用其许可证。 |
 
+## V3.9.0 手机端（Android App）新增依赖
+
+App 源码在 `OBS_Helper.Mobile/`，随 APK 分发的第三方组件如下（均为编译进 APK 的库，不是外部进程）。
+
+| 项目 | 许可证 | 用途 | 边界 |
+|---|---|---|---|
+| [CameraX](https://developer.android.com/jetpack/androidx/releases/camera) 1.7.0 | Apache-2.0 | 相机采集 / 预览 / 生命周期 | 编进 APK |
+| [RootEncoder](https://github.com/pedroSG94/RootEncoder) 2.8.2 | Apache-2.0 | H.264/AAC 编码 + SRT/RTMP/WHIP 推流（纯 JVM 实现，无原生 .so） | 编进 APK；选 SRT/RTMP/WHIP 模块 |
+| [OkHttp](https://github.com/square/okhttp) 4.12.0 | Apache-2.0 | HTTPS/WSS 控制面 | 编进 APK |
+| [kotlinx.serialization](https://github.com/Kotlin/kotlinx.serialization) 1.8.1 | Apache-2.0 | 协议 JSON 编解码 | 编进 APK |
+| [Jetpack Compose](https://developer.android.com/jetpack/compose)（BOM 2025.06.01） | Apache-2.0 | 界面 | 编进 APK |
+| [AndroidX Security Crypto](https://developer.android.com/jetpack/androidx/releases/security) 1.1.0-alpha06 | Apache-2.0 | Keystore 加密存储令牌 | 编进 APK |
+| [ZXing Android Embedded](https://github.com/journeyapps/zxing-android-embedded) 4.3.0 | Apache-2.0 | 扫二维码配对 | 编进 APK |
+| [libsrt](https://github.com/Haivision/srt) | MPL-2.0 | 曾评估为 SRT 传输后端 | **未使用**：RootEncoder 2.8.2 的 SRT 是纯 Kotlin 实现，APK 内不含 libsrt 原生库；若后续切换后端需在此登记并给出源码获取方式 |
+
 ## 六、署名与反馈
 
 如果你认为本项目遗漏了某个应当署名的项目、或许可证标注有误，请通过

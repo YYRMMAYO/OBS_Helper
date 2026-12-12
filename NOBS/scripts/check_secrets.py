@@ -114,9 +114,23 @@ def scan(path: str, text: str) -> list[tuple[int, str]]:
             hits.append((lineno, f"generic-{match.group(1).lower()}"))
 
         match = ANDROID_PASSWORD_RE.search(line)
-        if match and not is_placeholder(match.group(2)):
+        # Gradle 从 keystore.properties / CI secret 读密码是正确做法（值本身不在仓库里），
+        # 只有直接写死的字面量才算泄露。
+        if match and not is_placeholder(match.group(2)) and not _reads_secret_source(match.group(2)):
             hits.append((lineno, f"android-{match.group(1).lower()}"))
     return hits
+
+
+def _reads_secret_source(value: str) -> bool:
+    """判断赋值右侧是不是「从别处读取」，而不是写死的密码。"""
+    lowered = value.lower()
+    return (
+        "keystoreprops" in lowered
+        or "getproperty" in lowered
+        or "system.getenv" in lowered
+        or "env." in lowered
+        or value.startswith("$")
+    )
 
 
 def main() -> int:

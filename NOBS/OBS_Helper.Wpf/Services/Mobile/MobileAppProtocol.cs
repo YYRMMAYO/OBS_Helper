@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -14,10 +14,12 @@ public sealed class MobileAppProtocol : IDisposable
 {
     public const int ProtocolVersion = 1;
     private static readonly TimeSpan AccessTokenLifetime = TimeSpan.FromMinutes(15);
+    // 能力位必须与真实实现一致：App 只渲染双方都声明且服务端确实支持的功能。
+    // camera.rtmp / upload.resume / mdns 尚未实现，不得出现在这里。
     private static readonly string[] Capabilities =
     {
-        "camera.srt", "camera.rtmp", "camera.audio", "camera.layout", "camera.quality",
-        "preview.jpeg", "teleprompter", "multicam", "devices", "upload.resume",
+        "camera.srt", "camera.audio", "camera.layout", "camera.quality",
+        "preview.jpeg", "teleprompter", "multicam", "devices", "pair.shortcode",
     };
 
     private readonly MobileLinkServer _link;
@@ -26,13 +28,20 @@ public sealed class MobileAppProtocol : IDisposable
     private readonly MobileCommandRouter _router;
     private readonly MediaServerManager _media;
     private readonly ObsConnectionService _obs;
+    private readonly MobilePreviewService _preview;
     private readonly LanPolicy.RateLimiter _pairLimiter = new(5, TimeSpan.FromSeconds(10));
+    // 6 位短码只有 100 万种，必须限速：3 次 / 30 秒 / 设备。
+    private readonly LanPolicy.RateLimiter _claimLimiter = new(3, TimeSpan.FromSeconds(30));
+    // deviceId 由客户端提供、可以随便换，所以再加一道与设备无关的全局闸门，
+    // 防止换 deviceId 绕过上面的限速去枚举短码。
+    private readonly LanPolicy.RateLimiter _claimGlobalLimiter = new(10, TimeSpan.FromSeconds(30));
     private readonly object _gate = new();
     private readonly List<AppConnection> _connections = new();
     private readonly DateTimeOffset _startedUtc = DateTimeOffset.UtcNow;
 
     public MobileAppProtocol(MobileLinkServer link, MobileSessionStore sessions,
-        MobileSnapshotService snapshots, MobileCommandRouter router, MediaServerManager media, ObsConnectionService obs)
+        MobileSnapshotService snapshots, MobileCommandRouter router, MediaServerManager media,
+        ObsConnectionService obs, MobilePreviewService preview)
     {
         _link = link;
         _sessions = sessions;
@@ -40,6 +49,7 @@ public sealed class MobileAppProtocol : IDisposable
         _router = router;
         _media = media;
         _obs = obs;
+        _preview = preview;
         if (_media is not null) _media.StateChanged += OnMediaStateChanged;
     }
 
@@ -74,6 +84,7 @@ public sealed class MobileAppProtocol : IDisposable
             return;
         }
         if (request.Method == "POST" && path == "/api/v1/pair") { await PairAsync(stream, request, ct); return; }
+        if (request.Method == "POST" && path == "/api/v1/pair/claim") { await ClaimAsync(stream, request, ct); return; }
         if (request.Method == "POST" && path == "/api/v1/token/refresh") { await RefreshAsync(stream, request, ct); return; }
 
         var device = Authenticate(request);
@@ -104,6 +115,18 @@ public sealed class MobileAppProtocol : IDisposable
                 uptimeSeconds = (int)(DateTimeOffset.UtcNow - _startedUtc).TotalSeconds,
                 lastError = "",
             }, ct);
+            return;
+        }
+        if (request.Method == "GET" && path == "/api/v1/preview.jpg")
+        {
+            var fps = int.TryParse(request.QueryValue("fps"), out var requested) ? requested : 3;
+            var (frame, code) = await _preview.GetFrameAsync(fps, ct).ConfigureAwait(false);
+            if (frame is null)
+            {
+                await ErrorAsync(stream, 502, code.Length > 0 ? code : FeatureErrors.MobPreviewFailed, ct);
+                return;
+            }
+            await WriteBytesAsync(stream, 200, "image/jpeg", frame, ct);
             return;
         }
         if (path == "/api/v1/camera/sessions" || path.StartsWith("/api/v1/camera/sessions/", StringComparison.Ordinal))
@@ -137,6 +160,45 @@ public sealed class MobileAppProtocol : IDisposable
         if (!_pairLimiter.TryAcquire(string.IsNullOrWhiteSpace(body.DeviceId) ? body.PairId : body.DeviceId))
         { await ErrorAsync(stream, 429, FeatureErrors.MobRateLimited, ct); return; }
         if (!_link.TryConsumePairing(body.PairId, body.Secret))
+        { await ErrorAsync(stream, 403, FeatureErrors.MobPairBadSecret, ct); return; }
+
+        var registered = _sessions.RegisterWithRefresh(body.DeviceName, MobileRole.Operator, body.DeviceId);
+        if (registered is null) { await ErrorAsync(stream, 409, FeatureErrors.MobDeviceLimit, ct); return; }
+        var (device, token, refresh) = registered.Value;
+        await JsonAsync(stream, 200, new
+        {
+            ok = true, token, refreshToken = refresh,
+            expiresIn = (int)AccessTokenLifetime.TotalSeconds,
+            role = MobileRoles.Name(device.ParsedRole),
+            deviceId = device.DeviceId, deviceName = device.Name,
+            snapshot = _snapshots.Build(device),
+        }, ct);
+    }
+
+    /// <summary>
+    /// 6 位短码领取配对（App 手动输入 IP 场景）。
+    /// 短码空间只有 100 万，因此叠加设备级限速 + 一次性消费 + 120 秒 TTL；失败不区分原因。
+    /// </summary>
+    private async Task ClaimAsync(Stream stream, HttpRequest request, CancellationToken ct)
+    {
+        var body = Read<ClaimBody>(request.Body);
+        if (body is null || string.IsNullOrWhiteSpace(body.Code) || body.Code.Trim().Length != 6)
+        { await ErrorAsync(stream, 400, FeatureErrors.MobPairBadSecret, ct); return; }
+        if (body.Proto < ProtocolVersion)
+        {
+            await JsonAsync(stream, 426, new
+            {
+                ok = false, code = FeatureErrors.MobProtocolTooOld,
+                minProtocolVersion = ProtocolVersion,
+                updateUrl = "https://github.com/YYRMAYO/OBS_Helper/releases",
+            }, ct);
+            return;
+        }
+        if (!_claimGlobalLimiter.TryAcquire("claim"))
+        { await ErrorAsync(stream, 429, FeatureErrors.MobRateLimited, ct); return; }
+        if (!_claimLimiter.TryAcquire(string.IsNullOrWhiteSpace(body.DeviceId) ? body.Code : body.DeviceId))
+        { await ErrorAsync(stream, 429, FeatureErrors.MobRateLimited, ct); return; }
+        if (!_link.TryConsumeShortCode(body.Code))
         { await ErrorAsync(stream, 403, FeatureErrors.MobPairBadSecret, ct); return; }
 
         var registered = _sessions.RegisterWithRefresh(body.DeviceName, MobileRole.Operator, body.DeviceId);
@@ -489,6 +551,19 @@ public sealed class MobileAppProtocol : IDisposable
     private static Task TextAsync(Stream stream, int status, string reason, string text, CancellationToken ct)
         => WriteAsync(stream, status, "text/plain; charset=utf-8", text, ct, reason);
 
+    private static async Task WriteBytesAsync(Stream stream, int status, string contentType, byte[] payload,
+        CancellationToken ct)
+    {
+        var headers = new Dictionary<string, string>
+        {
+            ["Cache-Control"] = "no-store",
+            ["X-Content-Type-Options"] = "nosniff",
+        };
+        var response = HttpWireCore.BuildResponse(status, Reason(status), contentType, payload, headers);
+        await stream.WriteAsync(response, ct);
+        await stream.FlushAsync(ct);
+    }
+
     private static async Task WriteAsync(Stream stream, int status, string contentType, string text,
         CancellationToken ct, string? reason)
     {
@@ -516,6 +591,16 @@ public sealed class MobileAppProtocol : IDisposable
         public string Secret { get; set; } = "";
         public string DeviceId { get; set; } = "";
         public string DeviceName { get; set; } = "";
+        public int Proto { get; set; } = ProtocolVersion;
+    }
+
+    private sealed class ClaimBody
+    {
+        public string Code { get; set; } = "";
+        public string DeviceId { get; set; } = "";
+        public string DeviceName { get; set; } = "";
+        public string AppVersion { get; set; } = "";
+        public string Platform { get; set; } = "android";
         public int Proto { get; set; } = ProtocolVersion;
     }
 

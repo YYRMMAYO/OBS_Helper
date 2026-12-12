@@ -22,6 +22,19 @@
 - **重复 cameraId 会覆盖会话、停止不等待 OBS 删源**：重复 cameraId 现在直接拒绝；停止机位会等待 `RemoveInput` 完成后再收尾媒体服务。
 - **5 个媒体端口可能撞车**：改为一次性申请 5 个互不相同的回环端口。
 
+## 2.5 手机 App（候选包，真机联调通过后随本版发布）
+
+Android 原生 App 首次提供（`OBS_Helper.Mobile/`，Kotlin + Compose + CameraX + RootEncoder），安装包 **20.09 MB**（arm64-v8a）。
+
+- **扫码即连**：电脑端「连接手机」生成的二维码是 `obshelper://pair?...` 深链，带证书指纹；App 只信任这把指纹，指纹不符立即失败。旧版 `/m/{id}#secret` 链接与手动输入 IP 也支持。
+- **手机当摄像头**：CameraX 采集 + H.264/AAC 硬编，SRT 推回电脑 mediamtx，OBS 侧自动建源；540p / 720p / 1080p 三档、四种布局、前后摄、闪光灯、变焦、声音开关在 App 内直接生效。
+- **遥控**：场景切换、录制、推流、虚拟摄像头、工作室模式、音频静音与音量、tally 灯（1 Hz 状态 + 增量补丁）。
+- **提词器**：内容与滚动位置跟随电脑，音量键翻页，镜像与字号可调。
+- **监看**：3 帧/秒 JPEG 取景（新增 `GET /api/v1/preview.jpg`）；WHEP 低延迟监看不在本版。
+- **常驻推流**：camera/microphone 前台服务 + 常驻通知（码率 / 时长 / 停止），锁屏继续推流依赖厂商 ROM，需真机验证。
+- **配套接口**：新增 `POST /api/v1/pair/claim`（6 位短码，设备级限速）与 `GET /api/v1/preview.jpg`；能力位去掉未实现的 `camera.rtmp` / `upload.resume`，新增 `pair.shortcode`。
+- **中文/英文**：241 条文案中英成对。
+
 ## 3. 兼容性与升级
 
 - 支持增量升级；设置、配对设备、快传文件与现有数据目录 `%LocalAppData%\OBS_Helper` 均保留。
@@ -31,7 +44,10 @@
 
 ## 4. 已知边界
 
-- **本版交付的是 PC 端修复与 UI 洁净，Android 原生 App 未随本版发布**；手机摄像头仍使用现有网页 + 第三方推流 App（Larix 等）链路。Android App、HTTPS/WSS 协议 v1、证书固定、固定端口自动重连属于后续版本，本版不在界面中承诺。
+- **Android App 已随本版提供候选包**：配对、遥控、状态同步、相机本地预览、16:9 推流已在荣耀 X50 上验证；OBS 端画面比例与锁屏推流仍在收尾。
+- App 未做 mDNS 自动发现（用扫码 / 链接 / 手动 IP），未启用 WHIP 低延迟档，WHEP 监看不在本版；RTMP 备用链路 PC 端尚未建会话。
+- App 只发 arm64-v8a；包体 20.2 MB（未开 R8），16 KB 页对齐已用 `zipalign -c -P 16` 校验通过。
+- **下载渠道**：GitHub Releases 直链（APK + SHA256SUMS.txt）；电脑端「手机联动 → 安装 App」提供配对二维码，下载二维码/直链随 Release 页给出。未上架应用商店，不做静默安装。
 - 远程嘉宾媒体链路、手机通知/剪贴板上屏仍不提供，相关入口已从界面下架。
 - 无线网络质量、手机后台保活、不同厂商 ROM 的推流稳定性仍需真机矩阵验证。
 - 更新回滚已覆盖文件替换阶段；磁盘写满等操作系统级失败仍可能要求重新安装。
@@ -43,5 +59,10 @@
 - `OBS_Helper_Portable_3.9.0.zip` / `OBS_Helper_Portable_3.9.0_win7.zip` — 便携包
 - `OBS_Helper_Update_3.9.0.zip` — 增量更新包
 - `OBS_Helper_Knowledge_3.9.0*.json` — 随包知识库资产
+- `OBS_Helper_Mobile_3.9.0.apk` — Android App（arm64-v8a，**20.2 MB**）
+  - 图标：X 系列同款（黑底圆角 + 白色 OBS + 青绿 helper 弧线）
+  - 推流画面固定 **16:9**（1920×1080 或 1280×720，30fps，2.5–5 Mbps），与电脑画布一致，不随手机横竖屏翻转
+  - 校验：`SHA256SUMS.txt` 同目录；`certutil -hashfile OBS_Helper_Mobile_3.9.0.apk SHA256`
+  - 安装：手机扫码或直接下载后点开安装（需允许“安装未知来源应用”）；Android 8.0+
 
 资产 SHA-256 由 CI 发版时自动追加。

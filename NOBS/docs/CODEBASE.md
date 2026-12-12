@@ -1,4 +1,4 @@
-﻿# OBS帮助助手 · 项目库代码清单（CODEBASE）
+# OBS帮助助手 · 项目库代码清单（CODEBASE）
 
 > 本文件是 `OBS_Helper.Wpf`（Windows 原生 WPF 版）的完整代码清单：
 > 按模块列出每个源码 / 资源文件及其职责，方便快速定位代码。
@@ -40,7 +40,7 @@ NOBS/
 |---|---|
 | `App.xaml` | 应用资源字典装配（主题、图标、控件样式）。 |
 | `App.xaml.cs` | 启动入口：单实例 Mutex、异常三挂钩（Dispatcher/AppDomain/Unobserved）、启动服务装配、`HeadlessTest` 自检模式、新手引导重播事件。 |
-| `AppServices.cs` | 组合根：**98 个**服务的手工 Lazy 单例装配（刻意不用 DI 容器）。 |
+| `AppServices.cs` | 组合根：**101 个**服务的手工 Lazy 单例装配（刻意不用 DI 容器）。 |
 | `MainWindow.xaml` / `.xaml.cs` | 主窗口：导航框架、页面路由表、页面过渡动画、托盘联动、**新手引导覆盖层**（首启分步引导 + 设置页即时重播；V2.9.1 起每步自动跳转到对应页面并渲染站内/站外跳转按钮）、`OBS_SELFTEST=1` 的 **22 项**无界面自检。 |
 | `app.manifest` | Windows 清单（Per-Monitor V2 DPI 感知、执行级别、支持的 OS 版本）。 |
 
@@ -306,8 +306,8 @@ NOBS/
 | 文件 | 职责 |
 |---|---|
 | `Localization/Strings.cs` | 文案表入口（纯 BCL、零 WPF）：当前语言、`T(key)` / `T(key, args)`、键集、语言标识归一化、缺键回退次序。 |
-| `Localization/StringTableZhHans.cs` | 简体中文文案（默认语言，**3639 条键**，按模块分段）。 |
-| `Localization/StringTableEnUs.cs` | English 文案（**3639 条键**，键集必须与中文表完全一致，有单测钉死）。 |
+| `Localization/StringTableZhHans.cs` | 简体中文文案（默认语言，**3655 条键**，按模块分段）。 |
+| `Localization/StringTableEnUs.cs` | English 文案（**3655 条键**，键集必须与中文表完全一致，有单测钉死）。 |
 | `Localization/ContentAssets.cs` | 随包离线内容的**按语言取资产**统一入口（V2.9.3）：外部缓存 → 当前语言内嵌 → 中文内嵌（最后一级兜底必写 WARN，否则英文用户会「安静地看到中文内容」）。 |
 | `Localization/DataValues.cs` | 数据驱动展示值的**跨语言**判定（severity / level / badge：中文「常见」与英文 `Common` 都认）。 |
 | `Services/LocalizationService.cs` | 语言服务：读 / 写偏好（`prefs.json` 的 `obshelper.language`）、解析首启语言（用户选择 > 安装向导 `language.ini` > 中文）、把整表写进 `Application.Resources`、广播 `Changed`。 |
@@ -371,7 +371,8 @@ NOBS/
 
 ## V3.4.0 新增源码（按域）
 - `Services/Security/`：LanPolicy、HttpWireCore、WebSocketFrameCore
-- `Services/Mobile/`：QrCodeCore、MobileCore、MobileServices、MobilePageAssets、MobileLinkServer、PhoneCameraCore
+- `Services/Mobile/`：QrCodeCore、MobileCore、MobileServices、MobilePageAssets、MobileLinkServer、PhoneCameraCore、
+  MobileAppGateway、MobileAppProtocol、MobileCertificateStore、MobileTlsCore（V3.9.0 App 控制面）
 - `Services/Dependencies/`（V3.4.1 / X1031Y2）：DependencyCore（清单 / 本机查找）、DependencyService（手动配置 / 下载页）、DependencyInstallCore（资产选择 / 摘要 / 安全解压）、DependencyInstallService（应用内拉取最新 Release）、SidecarDependencySource
 - `Services/Interop/`：SidecarCore、SidecarManager（含 ProcessGuard）
 - `Services/Chat/`：ChatCore、ChatServices
@@ -475,12 +476,16 @@ NOBS/
 - `Services/Live/VTubeStudioClient.cs`
 - `Services/Live/VtsProtocolCore.cs`
 - `Services/Mobile/FirewallHelper.cs`
+- `Services/Mobile/MobileAppGateway.cs`
+- `Services/Mobile/MobileAppProtocol.cs`
+- `Services/Mobile/MobileCertificateStore.cs`
 - `Services/Mobile/MobileCore.cs`
 - `Services/Mobile/MobileLinkServer.cs`
 - `Services/Mobile/MobilePageAssets.cs`
 - `Services/Mobile/MobileServices.cs`
 - `Services/Mobile/PhoneCameraAuthServer.cs`
 - `Services/Mobile/PhoneCameraCore.cs`
+- `Services/Mobile/MobileTlsCore.cs`
 - `Services/Mobile/QrCodeCore.cs`
 - `Services/ObsConfig/SceneTemplateCaptureCore.cs`
 - `Services/ObsConfig/SimpleStreamingCore.cs`

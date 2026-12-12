@@ -1,4 +1,4 @@
-﻿using OBS_Helper.Wpf.Models.Mobile;
+using OBS_Helper.Wpf.Models.Mobile;
 using OBS_Helper.Wpf.Services.Mobile;
 using OBS_Helper.Wpf.Services.Security;
 using Xunit;
@@ -52,10 +52,16 @@ public class MobileCoreTests
     {
         var request = new MobileCommandRequest { RequestId = "r1", Command = "stream.start" };
         var context = new MobileCommandCore.Context { ObsOnline = true };
-        Assert.False(MobileCommandCore.Validate(request, MobileRole.Operator, context, "r1").Ok);
-        Assert.Equal(FeatureErrors.MobRoleDenied,
+        // V3.9.0：开始/停止推流下放到默认角色 operator（原来是 admin，导致 App 里按钮永远点不动）。
+        // 破坏性动作仍然要求显式 confirm —— App 的「开始推流」按钮会把 confirm 一起发上来。
+        Assert.Equal(FeatureErrors.MobCommandInvalid,
             MobileCommandCore.Validate(request, MobileRole.Operator, context, "r1").Code);
+        request.Params["confirm"] = System.Text.Json.JsonSerializer.SerializeToElement(true);
+        Assert.True(MobileCommandCore.Validate(request, MobileRole.Operator, context, "r1").Ok);
+        Assert.Equal(FeatureErrors.MobRoleDenied,
+            MobileCommandCore.Validate(request, MobileRole.Viewer, context, "r1").Code);
         // admin 也必须有 confirm
+        request.Params.Remove("confirm");
         Assert.Equal(FeatureErrors.MobCommandInvalid,
             MobileCommandCore.Validate(request, MobileRole.Admin, context, "r1").Code);
         request.Params["confirm"] = System.Text.Json.JsonSerializer.SerializeToElement(true);

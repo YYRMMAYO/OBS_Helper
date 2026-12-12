@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
@@ -171,6 +171,27 @@ public sealed class MobileLinkServer : IDisposable
             StateChanged?.Invoke();
             return true;
         }
+    }
+
+    /// <summary>
+    /// V3.9.0：用 6 位短码消费一次性配对会话（App 手动输入 IP 场景）。
+    /// 命中即移除，保证一次一用；不匹配时与「已过期」不区分，避免探测。
+    /// </summary>
+    public bool TryConsumeShortCode(string? shortCode)
+    {
+        var code = (shortCode ?? "").Trim();
+        if (code.Length != 6) return false;
+        lock (_gate)
+        {
+            var now = DateTimeOffset.UtcNow;
+            var session = _pairings.FirstOrDefault(p =>
+                !p.Consumed && !p.IsExpired(now) &&
+                string.Equals(p.ShortCode, code, StringComparison.Ordinal));
+            if (session is null) return false;
+            _pairings.Remove(session);
+        }
+        StateChanged?.Invoke();
+        return true;
     }
 
     public void RevokeDevice(string deviceId)

@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using System.Text.Json;
 using OBS_Helper.Wpf.Localization;
 using System.Text.Json.Serialization;
@@ -116,8 +116,10 @@ public static class MobileCommandCore
             [ReplaySave] = new(ReplaySave, MobileRole.Operator, false, Array.Empty<string>()),
             [VirtualCamToggle] = new(VirtualCamToggle, MobileRole.Operator, false, Array.Empty<string>()),
             [StudioToggle] = new(StudioToggle, MobileRole.Operator, false, Array.Empty<string>()),
-            [StreamStart] = new(StreamStart, MobileRole.Admin, true, Array.Empty<string>()),
-            [StreamStop] = new(StreamStop, MobileRole.Admin, true, Array.Empty<string>()),
+            // V3.9.0：手机是自己配对、自己撤销的设备，「开始/停止推流」和录制同属日常操作，
+            // 由默认的 operator 角色即可执行（admin 保留给撤销设备 / app.panic 这类破坏性动作）。
+            [StreamStart] = new(StreamStart, MobileRole.Operator, true, Array.Empty<string>()),
+            [StreamStop] = new(StreamStop, MobileRole.Operator, true, Array.Empty<string>()),
             [TeleprompterPlay] = new(TeleprompterPlay, MobileRole.Operator, false, Array.Empty<string>()),
             [TeleprompterPause] = new(TeleprompterPause, MobileRole.Operator, false, Array.Empty<string>()),
             [TeleprompterOffset] = new(TeleprompterOffset, MobileRole.Operator, false, new[] { "offset" }),

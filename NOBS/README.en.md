@@ -1,10 +1,12 @@
-﻿<div align="center">
+<div align="center">
 
 <img src="../assets/banner.svg" alt="OBS Helper — offline-first troubleshooting copilot for OBS Studio" width="100%"/>
 
 # OBS Helper · OBS帮助助手
 
-**Current release: V3.9.0** — Phone-link P0 fixes and UI cleanup: media server stops cleanly, all four camera layouts work, state pushes are no longer blocked by a stalled client, failed updates roll back, and Feature Center only lists delivered capabilities. 1919 unit tests and 37 headless self-test items pass. See [RELEASE_NOTES_v3.9.0.md](RELEASE_NOTES_v3.9.0.md).
+**Current release: V3.9.1** — the **Android app ships for the first time**: QR pairing, the phone as a 16:9 Wi-Fi camera, remote control / monitor / teleprompter / devices / diagnostics / pre-flight check. It also fixes three real defects found during on-device testing (mediamtx config newline, legacy QR port, missing error copy). PC: 1927 unit tests green; app: 55 JVM tests green. See [`RELEASE_NOTES_v3.9.1.md`](RELEASE_NOTES_v3.9.1.md).
+
+> **Download the app**: [`OBS_Helper_Mobile_3.9.1.apk`](https://github.com/YYRMMAYO/OBS_Helper/releases/latest) (arm64-v8a, 20.2 MB, Android 8.0+). Verify with `SHA256SUMS.txt` in the same release.
 
 > **V / X series**: V releases use `V3.9.0`-style versions; X releases use `X` + `MMdd` date codes such as `X1031`, with `Y1`/`Y2`/`Y3` appended for a second release on the same day. Both share features and the data folder (the X series only adds its own icon), but each channel only checks its own tags: V builds only `V*`, X builds only `X*`.
 
